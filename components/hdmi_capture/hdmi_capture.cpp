@@ -1,0 +1,140 @@
+#include "hdmi_capture.h"
+
+#include "esp_cam_ctlr_dvp.h"
+#include "esp_log.h"
+#include "esp_private/esp_cam_dvp.h"
+#include "esp_private/gpio.h"
+#include "esp_rom_gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "hal/cam_ll.h"
+#include "hdmi_capture.h"
+#include "soc/gpio_sig_map.h"
+
+#include <algorithm>
+
+bool HdmiCapture::init(Pins pins, uint16_t width, uint16_t height) {
+  width_ = width;
+  height_ = height;
+
+  // create a queue to hold frame buffers
+  frame_queue_ = xQueueCreate(queue_size_, sizeof(uint16_t *));
+  if (frame_queue_ == nullptr) {
+    ESP_LOGE("HdmiCapture", "Failed to create frame queue");
+    return false;
+  }
+
+  esp_cam_ctlr_dvp_pin_config_t pin_cfg{};
+  pin_cfg.data_width = CAM_CTLR_DATA_WIDTH_8;
+  std::copy_n(pins.data.begin(), 8, pin_cfg.data_io);
+  pin_cfg.vsync_io = pins.vsync;
+  pin_cfg.de_io = pins.de;
+  pin_cfg.pclk_io = pins.pclk;
+  pin_cfg.xclk_io = GPIO_NUM_NC;
+
+  // esp_cam_ctlr_dvp_init accepts only 8 data lines (D0-D7)
+  if (esp_cam_ctlr_dvp_init(0, CAM_CLK_SRC_DEFAULT, &pin_cfg) != ESP_OK) {
+    ESP_LOGE("HdmiCapture", "Failed to init DVP controller");
+    return false;
+  }
+
+  // other 8 data lines (D8-D15), must be routed to the CAM_DATA0_IN_PAD_IN_IDX
+  // + i thrgh matrx
+  for (int i = 8; i < 16; ++i) {
+    gpio_func_sel(pins.data[i], PIN_FUNC_GPIO);
+    gpio_input_enable(pins.data[i]);
+    esp_rom_gpio_connect_in_signal(pins.data[i], CAM_DATA0_IN_PAD_IN_IDX + i,
+                                   false);
+  }
+
+  esp_cam_ctlr_dvp_config_t cfg{};
+  cfg.ctlr_id = 0;
+  cfg.clk_src = CAM_CLK_SRC_DEFAULT;
+  cfg.h_res = width;
+  cfg.v_res = height;
+  cfg.input_data_color_type = CAM_CTLR_COLOR_RGB565;
+  cfg.output_data_color_type = CAM_CTLR_COLOR_RGB565;
+  cfg.cam_data_width = 16;
+  cfg.pin_dont_init = 1;
+  cfg.external_xtal = 1; // clock comes from the TFP401A
+  cfg.dma_burst_size = 64;
+  if (esp_cam_new_dvp_ctlr(&cfg, &cam_) != ESP_OK) {
+    ESP_LOGE("HdmiCapture", "Failed to create DVP controller");
+    return false;
+  }
+  cam_ll_set_input_data_width(CAM_LL_GET_HW(0), 16); // set input to 16bits
+  cam_ll_enable_rgb_yuv_convert(CAM_LL_GET_HW(0),
+                                false); // disable to yuv conversion
+
+  if (esp_cam_ctlr_get_frame_buffer_len(cam_, &frame_buffer_len_) != ESP_OK) {
+    ESP_LOGE("HdmiCapture", "Failed to get frame buffer length");
+    return false;
+  }
+
+  // maloc the frame buffers
+  for (auto &buf : frame_buffers_) {
+    auto *p = static_cast<uint16_t *>(esp_cam_ctlr_alloc_buffer(
+        cam_, frame_buffer_len_, MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA));
+    buf = {p, size_t{width_} * height_};
+  }
+
+  esp_cam_ctlr_evt_cbs_t cbs{};
+  cbs.on_get_new_trans = on_frame_start;
+  cbs.on_trans_finished = on_frame_end;
+  if (esp_cam_ctlr_register_event_callbacks(cam_, &cbs, this) != ESP_OK) {
+    ESP_LOGE("HdmiCapture", "Failed to register event callbacks");
+    return false;
+  }
+  if (esp_cam_ctlr_enable(cam_) != ESP_OK) {
+    ESP_LOGE("HdmiCapture", "Failed to enable DVP controller");
+    return false;
+  }
+
+  return true;
+}
+
+bool HdmiCapture::start_stream(
+    std::function<void(std::span<const uint16_t>)> callback) {
+  frame_callback_ = std::move(callback);
+
+  xTaskCreate(consumer_task,"hdmi_capture_task", 8192, this, 5, &consumer_task_handle_);
+
+  return esp_cam_ctlr_start(cam_) == ESP_OK;
+}
+
+IRAM_ATTR bool HdmiCapture::on_frame_start(esp_cam_ctlr_handle_t,
+                                           esp_cam_ctlr_trans_t *trans,
+                                           void *self) {
+  auto *capture = static_cast<HdmiCapture *>(self);
+
+  trans->buffer = capture->frame_buffers_[capture->write_idx_].data();
+  trans->buflen = capture->frame_buffer_len_;
+  return false; // return false cos no tasks woken
+}
+
+IRAM_ATTR bool HdmiCapture::on_frame_end(esp_cam_ctlr_handle_t,
+                                         esp_cam_ctlr_trans_t *trans,
+                                         void *self) {
+  auto *capture = static_cast<HdmiCapture *>(self);
+
+  auto *buf = static_cast<uint16_t *>(trans->buffer);
+
+  BaseType_t task_woken = pdFALSE;
+  if (xQueueSendFromISR(capture->frame_queue_, &buf, &task_woken) != pdTRUE)
+    return false; // frame queue is full, drop the frame
+
+  capture->write_idx_ =
+      (capture->write_idx_ + 1) % capture->frame_buffers_.size();
+  return task_woken == pdTRUE;
+}
+
+void HdmiCapture::consumer_task(void *arg) {
+  auto *capture = static_cast<HdmiCapture *>(arg);
+  uint16_t *buf;
+  while (true) {
+    if (xQueueReceive(capture->frame_queue_, &buf, portMAX_DELAY) != pdTRUE)
+      continue;
+
+    capture->frame_callback_({buf, size_t{capture->width_} * capture->height_});
+  }
+}
