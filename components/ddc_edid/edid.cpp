@@ -21,11 +21,11 @@ bool Edid::start_advertise(std::span<const uint8_t, 128> img, gpio_num_t sda,
   // hand gpios to ULP
   bool ok = true;
   for (const gpio_num_t pin : {sda, scl}) {
-    ok &= rtc_gpio_init(pin);
-    ok &= rtc_gpio_pullup_dis(pin);
-    ok &= rtc_gpio_pulldown_dis(pin);
-    ok &= rtc_gpio_set_level(pin, 1);
-    ok &= rtc_gpio_set_direction(pin, RTC_GPIO_MODE_INPUT_OUTPUT_OD);
+    ok &= rtc_gpio_init(pin) == ESP_OK;
+    ok &= rtc_gpio_pullup_dis(pin) == ESP_OK;
+    ok &= rtc_gpio_pulldown_dis(pin) == ESP_OK;
+    ok &= rtc_gpio_set_level(pin, 1) == ESP_OK;
+    ok &= rtc_gpio_set_direction(pin, RTC_GPIO_MODE_INPUT_OUTPUT_OD) == ESP_OK;
   }
   if (!ok) {
     ESP_LOGE("Edid", "Failed to initialize GPIOs for ULP");
@@ -39,7 +39,7 @@ bool Edid::start_advertise(std::span<const uint8_t, 128> img, gpio_num_t sda,
       return false;
     }
     // copy edid to ULP memory, and set the pins
-    std::memcpy(reinterpret_cast<void *>(&ulp_edid), image.data(), image.size());
+    std::memcpy(reinterpret_cast<void *>(&ulp_edid), img.data(), img.size());
     ulp_sda_pin = rtc_io_number_get(sda);
     ulp_scl_pin = rtc_io_number_get(scl);
 

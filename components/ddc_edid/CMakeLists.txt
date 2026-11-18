@@ -5,4 +5,4 @@ idf_component_register(
     REQUIRES esp_driver_gpio pthread ulp esp_timer
 )
 
-ulp_embed_binary(ulp_main "ulp/edid_lp.c" "edid.cpp")
+ulp_embed_binary(ulp_main "ulp/edid_lp.cpp" "edid.cpp")
