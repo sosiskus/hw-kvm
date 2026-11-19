@@ -10,5 +10,11 @@ CompileFlags:
     - -fzero-init-padding-bits=*
     - -fno-malloc-dce
     - -mno-cm-popret
+    - -mdiv
 Diagnostics:
   UnusedIncludes: None
+---
+If:
+  PathMatch: components/.*/ulp/.*
+CompileFlags:
+  CompilationDatabase: build/esp-idf/ddc_edid/ulp_main
