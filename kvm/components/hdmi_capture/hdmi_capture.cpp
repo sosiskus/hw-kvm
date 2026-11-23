@@ -94,7 +94,7 @@ bool HdmiCapture::init(Pins pins, uint16_t width, uint16_t height) {
 }
 
 bool HdmiCapture::start_stream(
-    std::function<void(std::span<const uint16_t>)> callback) {
+    std::function<void(common::Frame)> callback) {
   frame_callback_ = std::move(callback);
 
   xTaskCreate(consumer_task,"hdmi_capture_task", 8192, this, 5, &consumer_task_handle_);
@@ -135,6 +135,6 @@ void HdmiCapture::consumer_task(void *arg) {
     if (xQueueReceive(capture->frame_queue_, &buf, portMAX_DELAY) != pdTRUE)
       continue;
 
-    capture->frame_callback_({buf, size_t{capture->width_} * capture->height_});
+    capture->frame_callback_({{buf, size_t{capture->width_} * capture->height_}, capture->width_, capture->height_});
   }
 }

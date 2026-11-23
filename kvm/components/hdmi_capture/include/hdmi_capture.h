@@ -10,6 +10,8 @@
 #include <functional>
 #include <span>
 
+#include "common.h"
+
 class HdmiCapture {
 public:
   struct Pins {
@@ -17,6 +19,7 @@ public:
     // RGB 565 data pins
     std::array<gpio_num_t, 16> data;
   };
+
   HdmiCapture() = default;
   ~HdmiCapture() = default;
 
@@ -24,7 +27,7 @@ public:
   HdmiCapture(const HdmiCapture &) = delete;
   HdmiCapture &operator=(const HdmiCapture &) = delete;
 
-  bool start_stream(std::function<void(std::span<const uint16_t>)> callback);
+  bool start_stream(std::function<void(common::Frame)> callback);
   // width and height must be same as EDID advertised
   bool init(Pins pins, uint16_t width, uint16_t height);
 private:
@@ -48,5 +51,5 @@ private:
   std::array<std::span<uint16_t>, buffer_len_> frame_buffers_{};
 
   TaskHandle_t consumer_task_handle_{};
-  std::function<void(std::span<const uint16_t>)> frame_callback_{};
+  std::function<void(common::Frame)> frame_callback_{};
 };
