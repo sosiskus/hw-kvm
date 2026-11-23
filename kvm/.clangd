@@ -18,3 +18,8 @@ If:
   PathMatch: components/.*/ulp/.*
 CompileFlags:
   CompilationDatabase: build/esp-idf/ddc_edid/ulp_main
+---
+If:
+  PathMatch: (components|main)/.*\.(h|hpp)
+CompileFlags:
+  Add: [-xc++, -std=gnu++26, -I../components/common/include]
