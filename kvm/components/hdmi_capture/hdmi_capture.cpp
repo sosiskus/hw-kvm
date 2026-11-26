@@ -10,6 +10,7 @@
 #include "hal/cam_ll.h"
 #include "hdmi_capture.h"
 #include "soc/gpio_sig_map.h"
+#include "esp_task_wdt.h"
 
 #include <algorithm>
 
@@ -138,11 +139,17 @@ IRAM_ATTR bool HdmiCapture::on_frame_end(esp_cam_ctlr_handle_t,
 
 void HdmiCapture::consumer_task(void *arg) {
   auto *capture = static_cast<HdmiCapture *>(arg);
+  esp_task_wdt_add(nullptr);
+
   uint16_t *buf;
   while (true) {
     if (xQueueReceive(capture->frame_queue_, &buf, portMAX_DELAY) != pdTRUE)
+    {
+      vTaskDelay(1);
       continue;
+    }
 
     capture->frame_callback_({{buf, size_t{capture->width_} * capture->height_}, capture->width_, capture->height_});
+    esp_task_wdt_reset(); // reset the watchdog timer to prevent a reset
   }
 }
