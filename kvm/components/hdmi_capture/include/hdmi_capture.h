@@ -28,6 +28,7 @@ public:
   HdmiCapture &operator=(const HdmiCapture &) = delete;
 
   bool start_stream(std::function<void(common::Frame)> callback);
+  bool restart();
   // width and height must be same as EDID advertised
   bool init(Pins pins, uint16_t width, uint16_t height);
 private:
