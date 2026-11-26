@@ -1,0 +1,54 @@
+#pragma once
+
+#include <esp_wifi.h>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+// esp-idf wifi wrapper
+class WiFi
+{
+public:
+  esp_err_t init();
+
+  //  Starts wifi, does not connect to any station
+  esp_err_t startNone();
+
+  // tries to connect provided station
+  esp_err_t connect(const std::string &ssid, const std::string &pass);
+
+  // dissconnects from current station
+  esp_err_t disconnect();
+
+  // Blocking active scan
+  // Returns vector of wifi_ap_record_t and esp_err_t
+  static std::expected<std::vector<wifi_ap_record_t>, esp_err_t> activeScan();
+
+  uint32_t getWifiState();
+
+private:
+  struct WiFiEventBits
+  {
+    static constexpr EventBits_t Connected = BIT0;
+    static constexpr EventBits_t Fail = BIT1;
+    static constexpr EventBits_t NoApFound = BIT2;
+    static constexpr EventBits_t AuthFail = BIT3;
+  };
+
+  void handlerCleanup(esp_event_handler_t *handlerProxy);
+
+  // events for callback
+  EventGroupHandle_t wifi_state_event_group_ = xEventGroupCreate();
+
+  void staEventHandler(esp_event_base_t eventBase, int32_t eventId, void *eventData);
+
+  void noneEventHandler(esp_event_base_t eventBase, int32_t eventId, void *eventData);
+
+  void apEventHandler(esp_event_base_t eventBase, int32_t eventId, void *eventData);
+
+  SemaphoreHandle_t sem = xSemaphoreCreateBinary();
+
+  uint32_t wifi_state_ = 0;
+};
