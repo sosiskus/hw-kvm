@@ -8,11 +8,15 @@
 #include "esp_log.h"
 
 #include "simple_hash.h"
+#include "packed_sum_hash.h"
+#include "sum_hash.h"
 
-class JpegEncoder {
+class JpegEncoder
+{
 
 public:
-  JpegEncoder() {
+  JpegEncoder()
+  {
     const jpeg_encode_engine_cfg_t eng_cfg = {
         .intr_priority = 0,
         .timeout_ms = 100, // must be larger that FPS
@@ -24,12 +28,10 @@ public:
     ESP_ERROR_CHECK(jpeg_new_encoder_engine(&eng_cfg, &hw_encoder_));
 
     // allocate tile buffer for max frame size
-    const jpeg_encode_memory_alloc_cfg_t in_cfg = {
-        .buffer_direction = JPEG_ENC_ALLOC_INPUT_BUFFER};
+    const jpeg_encode_memory_alloc_cfg_t in_cfg = {.buffer_direction = JPEG_ENC_ALLOC_INPUT_BUFFER};
 
     size_t size = 0;
-    auto mem =
-        jpeg_alloc_encoder_mem(1280 * 720 * sizeof(uint16_t), &in_cfg, &size);
+    auto mem = jpeg_alloc_encoder_mem(1280 * 720 * sizeof(uint16_t), &in_cfg, &size);
     if (mem)
       tile_buffer_ = {static_cast<uint16_t *>(mem), size / sizeof(uint16_t)};
 
@@ -39,77 +41,135 @@ public:
     mem = jpeg_alloc_encoder_mem(1280 * 720 * sizeof(uint8_t), &out_cfg, &size);
     if (mem)
       jpeg_outbuf_ = {static_cast<uint8_t *>(mem), size / sizeof(uint8_t)};
+
+    sum_hash_.set_equality_threshold(15, 48); // 15 for block, 48 for tile
   }
-  ~JpegEncoder() {
+  ~JpegEncoder()
+  {
     jpeg_del_encoder_engine(hw_encoder_);
     free(tile_buffer_.data());
   }
 
-  // Encodes a frame of RGB data into JPEG format.
-  // rgb_bits: An array of 3 uint8_t values representing the RGB color depth.
-  void encode(common::Frame frame) {
+  // Encodes a frame of RGB data into JPEG format
+  void encode(common::Frame frame)
+  {
 
     // calc tiles per frame
     auto tiles_x = frame.width / tile_size_;
     auto tiles_y = frame.height / tile_size_;
-    current_frame_tile_hashes_.resize(tiles_x * tiles_y);
-    frames_to_encode_.resize(tiles_x * tiles_y);
+    frames_to_encode_.clear(); // keeps capacity, no allocation per frame
+    frames_to_encode_.reserve(tiles_x * tiles_y);
+    jpeg_size_ = 0;
 
-    if (!prev_frame_tile_hashes_.empty()) {
+    // STATISTICS: debug only
+    int tiles_changed = 0;
+    int tiles_total = tiles_x * tiles_y;
+
+    if (!prev_frame_tile_hashes_.empty())
+    {
       // calc hash of each tile in frame
-      for (int tile_y = 0; tile_y < tiles_y; tile_y++) {
-        for (int tile_x = 0; tile_x < tiles_x; tile_x++) {
-          const auto hash = SimpleHash::calc(frame, tile_x, tile_y, tile_size_);
+      for (int tile_y = 0; tile_y < tiles_y; tile_y++)
+      {
+        for (int tile_x = 0; tile_x < tiles_x; tile_x++)
+        {
+          // const auto hash = SimpleHash::calc(frame, tile_x, tile_y, tile_size_);
+          const auto hash = sum_hash_.calc(frame, tile_x, tile_y);
 
           // find hash in previous frame hashes
           auto &prev_hash = prev_frame_tile_hashes_[tile_y * tiles_x + tile_x];
-          if (hash != prev_hash)
+          if (!sum_hash_.is_equal(hash, prev_hash))
+          {
             frames_to_encode_.push_back({tile_x, tile_y});
-
-          current_frame_tile_hashes_[tile_y * tiles_x + tile_x] = hash;
+            tiles_changed++;
+            prev_hash = hash; // update only if changed
+          }
         }
       }
-    } else {
+    }
+    else
+    {
       // first frame, encode all tiles
-      for (int tile_y = 0; tile_y < tiles_y; tile_y++) {
-        for (int tile_x = 0; tile_x < tiles_x; tile_x++) {
+      prev_frame_tile_hashes_.resize(tiles_x * tiles_y);
+      for (int tile_y = 0; tile_y < tiles_y; tile_y++)
+      {
+        for (int tile_x = 0; tile_x < tiles_x; tile_x++)
+        {
           frames_to_encode_.push_back({tile_x, tile_y});
+          prev_frame_tile_hashes_[tile_y * tiles_x + tile_x] =
+              sum_hash_.calc(frame, tile_x, tile_y);
         }
       }
     }
 
-    // store new hash for next frame comparison
-    prev_frame_tile_hashes_ = current_frame_tile_hashes_;
+    // STATISTICS: debug only
+    // each 5 seconds, print how many tiles changed
+    static int frames = 0;
+    static int changed = 0;
+    frames++;
+    changed += tiles_changed;
+    if (frames >= 5 * 30) // 5 seconds at 30 fps
+    {
+      ESP_LOGI(
+          "JpegEncoder", "Tiles changed TOTAL: %d/%d (%.2f%%)", changed, tiles_total,
+          (float)changed / tiles_total * 100.0f);
+      ESP_LOGI(
+          "JpegEncoder", "Tiles changed THIS FRAME: %d/%d (%.2f%%)", tiles_changed, tiles_total,
+          (float)tiles_changed / tiles_total * 100.0f);
+      frames = 0;
+      changed = 0;
+    }
+
+    // nothing changed, nothing to encode
+    if (frames_to_encode_.empty())
+      return;
 
     // encode tiles into jpeg
     if (!encode_tiles_jpeg(frame))
       ESP_LOGE("JpegEncoder", "Failed to encode tiles into jpeg");
   }
 
-  std::span<const uint8_t> get_jpeg_outbuf() { return jpeg_outbuf_; }
-  std::span<const common::Point> get_dirty_tiles() { return frames_to_encode_; }
+  // clear prev frame hashes
+  // next frame will be encoded fully
+  void reset()
+  {
+    prev_frame_tile_hashes_.clear();
+  }
+
+  // encoded JPEG of the last encode(), empty if nothing changed or encoding failed
+  std::span<const uint8_t> get_jpeg_outbuf()
+  {
+    return jpeg_outbuf_.first(jpeg_size_);
+  }
+  std::span<const common::Point> get_dirty_tiles()
+  {
+    return frames_to_encode_;
+  }
 
 private:
+  // 16x16 tiles, 4x4 blocks for sum hash
   static constexpr int tile_size_ = 16;
+  static constexpr int hash_block_size_ = 4;
 
-  bool encode_tiles_jpeg(const common::Frame frame) {
+  bool encode_tiles_jpeg(const common::Frame frame)
+  {
 
     const int tiles_per_row_ = frame.width / tile_size_;
 
     // copy tile data into tile buffer and encode
     int tile_idx = 0;
     uint32_t rows = 0;
-    for (const auto &tile : frames_to_encode_) {
+    for (const auto &tile : frames_to_encode_)
+    {
       const int tile_offset_x = (tile_idx % tiles_per_row_) * tile_size_;
       const int tile_offset_y = (tile_idx / tiles_per_row_) * tile_size_;
 
       // copy tile data into tile buffer
-      for (int y = 0; y < tile_size_; y++) {
+      for (int y = 0; y < tile_size_; y++)
+      {
         auto src_row = frame.data.subspan(
-            (tile.y * tile_size_ + y) * frame.width + tile.x * tile_size_,
-            tile_size_);
-        auto dst_row = tile_buffer_.subspan(
-            ((tile_offset_y + y) * frame.width + tile_offset_x), tile_size_);
+            (tile.y * tile_size_ + y) * frame.width + tile.x * tile_size_, tile_size_);
+        auto dst_row =
+            tile_buffer_.subspan(((tile_offset_y + y) * frame.width + tile_offset_x), tile_size_);
         std::copy(src_row.begin(), src_row.end(), dst_row.begin());
       }
       tile_idx++;
@@ -129,24 +189,29 @@ private:
     uint32_t jpeg_size = 0;
     auto ret = jpeg_encoder_process(
         hw_encoder_, &cfg, reinterpret_cast<uint8_t *>(tile_buffer_.data()),
-        rows * frame.width * sizeof(uint16_t), jpeg_outbuf_.data(),
-        jpeg_outbuf_.size(), &jpeg_size);
-    if (ret != ESP_OK) {
+        rows * frame.width * sizeof(uint16_t), jpeg_outbuf_.data(), jpeg_outbuf_.size(),
+        &jpeg_size);
+    if (ret != ESP_OK)
+    {
       ESP_LOGE("JpegEncoder", "Failed to encode jpeg: %d", ret);
       return false;
     }
+    jpeg_size_ = jpeg_size;
 
     return true;
   }
 
-  std::vector<uint32_t> prev_frame_tile_hashes_;
-  std::vector<uint32_t> current_frame_tile_hashes_;
+  // packed version of SumHash, x3 speed
+  PackedSumHash<tile_size_, hash_block_size_> sum_hash_{};
+
+  std::vector<PackedSumHash<tile_size_, hash_block_size_>::Hash> prev_frame_tile_hashes_;
   std::vector<common::Point> frames_to_encode_;
 
   // tile buffer is same width as frame.width and at most frame.height height in
   // bytes
   std::span<uint16_t> tile_buffer_;
   std::span<uint8_t> jpeg_outbuf_;
+  uint32_t jpeg_size_ = 0;
 
   jpeg_encoder_handle_t hw_encoder_ = nullptr;
 };
