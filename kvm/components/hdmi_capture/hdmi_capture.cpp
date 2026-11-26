@@ -97,8 +97,16 @@ bool HdmiCapture::start_stream(
     std::function<void(common::Frame)> callback) {
   frame_callback_ = std::move(callback);
 
-  xTaskCreate(consumer_task,"hdmi_capture_task", 8192, this, 5, &consumer_task_handle_);
+  xTaskCreatePinnedToCore(consumer_task,"hdmi_capture_task", 8192, this, 5, &consumer_task_handle_, 1);
 
+  return esp_cam_ctlr_start(cam_) == ESP_OK;
+}
+
+bool HdmiCapture::restart() {
+  esp_cam_ctlr_stop(cam_);
+  esp_cam_ctlr_disable(cam_);
+  if (esp_cam_ctlr_enable(cam_) != ESP_OK)
+    return false;
   return esp_cam_ctlr_start(cam_) == ESP_OK;
 }
 
