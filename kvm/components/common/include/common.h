@@ -12,4 +12,8 @@ namespace common {
   struct Point {
     int x, y;
   };
+
+  struct Pixel {
+    uint16_t r, g, b;
+  };
 }
