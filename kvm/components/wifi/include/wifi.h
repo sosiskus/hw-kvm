@@ -11,6 +11,13 @@
 class WiFi
 {
 public:
+  WiFi() = default;
+  ~WiFi() = default;
+
+  // no copy or assignment
+  WiFi(const WiFi &) = delete;
+  WiFi &operator=(const WiFi &) = delete;
+
   esp_err_t init();
 
   //  Starts wifi, does not connect to any station
