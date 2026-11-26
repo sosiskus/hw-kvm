@@ -168,6 +168,10 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
     return err;
   }
 
+  // dis power saving
+  if (esp_wifi_set_ps(WIFI_PS_NONE) != ESP_OK)
+    ESP_LOGE("WiFi", "Failed to disable power saving");
+
   ESP_LOGI("WiFi", "================================");
   // wait for connection or failure
   EventBits_t bits = xEventGroupWaitBits(wifi_state_event_group_,
@@ -315,6 +319,10 @@ esp_err_t WiFi::startNone()
     handlerCleanup(&eventHandlerProxy);
     return err;
   }
+
+  // dis power saving
+  if (esp_wifi_set_ps(WIFI_PS_NONE) != ESP_OK)
+    ESP_LOGE("WiFi None", "Failed to disable power saving");
 
   ESP_LOGI("WiFi None", "================================");
   EventBits_t bits =
