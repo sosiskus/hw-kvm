@@ -32,13 +32,13 @@ public:
     {
       // get tile row, compacted
       const auto *row = reinterpret_cast<const uint32_t *>(tile.data() + y * data.width);
-      auto &word = sums[(y / BlockSize) * blocks_];
+      const auto offset = (y / BlockSize) * blocks_;
 
       for (int i = 0; i < blocks_; i++)
       {
         // sum words so blocksize / 2
         for (int j = 0; j < BlockSize / 2; j++)
-          word[i] += spread(row[i * BlockSize / 2 + j]);
+          sums[offset + i] += spread(row[i * BlockSize / 2 + j]);
       }
     }
 
