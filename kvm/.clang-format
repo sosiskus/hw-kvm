@@ -9,3 +9,4 @@ AllowShortFunctionsOnASingleLine: None
 AllowShortBlocksOnASingleLine: Never
 AllowShortLambdasOnASingleLine: Inline
 AllowShortCaseLabelsOnASingleLine: false
+AlignAfterOpenBracket: AlwaysBreak
