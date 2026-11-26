@@ -134,15 +134,15 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
   ESP_LOGI("WiFi", "connecting to %s", wifi_conf.sta.ssid);
   esp_event_handler_t event_handler_proxy = EVENT_HANDLER_PROXY(staEventHandler);
 
-  if (esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
-                                                      event_handler_proxy, this, &instance_any_id) != ESP_OK)
+  if (esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler_proxy, this,
+                                          &instance_any_id) != ESP_OK)
   {
     ESP_LOGE("WiFi None", "Failed to register WIFI_EVENT handler");
     return ESP_ERR_INVALID_STATE;
   }
 
-  if (esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
-                                                      event_handler_proxy, this, &instance_got_ip) != ESP_OK)
+  if (esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, event_handler_proxy, this,
+                                          &instance_got_ip) != ESP_OK)
   {
     ESP_LOGE("WiFi None", "Failed to register IP_EVENT handler");
     esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler_proxy);
@@ -283,8 +283,8 @@ esp_err_t WiFi::startNone()
     return err;
   }
 
-  err = esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
-                                           eventHandlerProxy, this, &instance_got_ip);
+  err = esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, eventHandlerProxy, this,
+                                            &instance_got_ip);
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi None", "esp_event_handler_instance_register: %s", esp_err_to_name(err));
@@ -338,7 +338,7 @@ uint32_t WiFi::getWifiState()
   return wifi_state_;
 }
 
-void WiFi::handlerCleanup(esp_event_handler_t* handlerProxy)
+void WiFi::handlerCleanup(esp_event_handler_t *handlerProxy)
 {
   esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, *handlerProxy);
   esp_event_handler_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, *handlerProxy);
