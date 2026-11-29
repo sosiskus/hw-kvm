@@ -3,7 +3,7 @@
 JpegHwEncoder::JpegHwEncoder()
 {
   // create a queue to hold frame buffers
-  frame_queue_ = xQueueCreate(3, sizeof(common::DirtyFrame));
+  frame_queue_ = xQueueCreate(3, sizeof(common::DirtyFrame *));
   if (frame_queue_ == nullptr)
   {
     ESP_LOGE("JpegHwEncoder", "Failed to create frame queue");
