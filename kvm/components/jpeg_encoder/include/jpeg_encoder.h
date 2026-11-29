@@ -62,6 +62,8 @@ public:
     const int tiles_total = tiles_x * tiles_y;
     // frames_to_encode_.clear(); // keeps capacity, no allocation per frame
     // frames_to_encode_.reserve(tiles_x * tiles_y);
+    dirty_frame_.tile_count = 0;
+    dirty_frame_.frame = frame;
 
     // STATISTICS: debug only
     int tiles_changed = 0;

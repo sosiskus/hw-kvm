@@ -18,7 +18,7 @@ public:
   static uint32_t calc(common::Frame data, int tile_x, int tile_y, int tile_size) {
     uint32_t hash = 5381;
     for (int i = 0; i < tile_size; i++) {
-      auto row = reinterpret_cast<const uint32_t*>(data.data.data() + (tile_y * tile_size + i) * data.width + tile_x * tile_size);
+      auto row = reinterpret_cast<const uint32_t*>(data.data().data() + (tile_y * tile_size + i) * data.width + tile_x * tile_size);
       
       // hash every 32bit word in the row
       for (int j = 0; j < tile_size / 2; j++) {

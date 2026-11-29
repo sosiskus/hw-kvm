@@ -73,6 +73,8 @@ public:
         uint32_t rows = 0;
         for (int i = 0; i < frame->tile_count; i++)
         {
+          const int src_tile_x = frame->tiles[i] % tiles_per_row_;
+          const int src_tile_y = frame->tiles[i] / tiles_per_row_;
           const int tile_offset_x = (tile_idx % tiles_per_row_) * tile_size_;
           const int tile_offset_y = (tile_idx / tiles_per_row_) * tile_size_;
 
@@ -80,7 +82,7 @@ public:
           for (int y = 0; y < tile_size_; y++)
           {
             auto src_row = frame->frame.data().subspan(
-                (frame->tiles[i] * tile_size_ + y) * frame->frame.width + (tile_offset_x),
+                (src_tile_y * tile_size_ + y) * frame->frame.width + src_tile_x * tile_size_,
                 tile_size_);
             auto dst_row = tile_buffer_.subspan(
                 ((tile_offset_y + y) * frame->frame.width + tile_offset_x), tile_size_);

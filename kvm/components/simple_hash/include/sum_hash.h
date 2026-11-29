@@ -29,7 +29,7 @@ public:
 
         // get RGB565 pixel value
         const uint16_t pixel =
-            data.data[(tile_y * TileSize + y) * data.width + (tile_x * TileSize + x)];
+            data.data().subspan((tile_y * TileSize + y) * data.width + (tile_x * TileSize + x), 1)[0];
 
         // calc to which block pixel belongs
         const int sum_idx = (y / BlockSize) * blocks_ + (x / BlockSize);

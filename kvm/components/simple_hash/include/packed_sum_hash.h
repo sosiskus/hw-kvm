@@ -25,7 +25,7 @@ public:
   {
     Hash sums{};
     // get one tile data
-    std::span<const uint16_t> tile = data.data.subspan(
+    std::span<const uint16_t> tile = data.data().subspan(
         (tile_y * TileSize) * data.width + (tile_x * TileSize), TileSize * data.width);
 
     for (int y = 0; y < TileSize; y++)
