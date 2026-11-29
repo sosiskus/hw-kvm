@@ -1,8 +1,8 @@
 #pragma once
+#include <array>
 #include <atomic>
-#include <condition_variable>
 #include <cstdint>
-#include <mutex>
+#include <memory>
 #include <span>
 
 namespace common
@@ -25,27 +25,24 @@ public:
 
   std::span<uint16_t> data() const
   {
-    std::unique_lock<std::mutex> lock(lock_->mutex_);
     return data_;
   }
 
-  void lock()
+  // lock/unlock are plain atomics: non-blocking, safe from an ISR
+  // false if the frame is already locked
+  bool try_lock()
   {
-    std::unique_lock<std::mutex> lock(lock_->mutex_);
-    lock_->cv_.wait(lock, [lock_ = lock_]() { return !lock_->locked_; });
-    lock_->locked_ = true;
+    bool expected = false;
+    return lock_->locked_.compare_exchange_strong(expected, true);
   }
 
   void unlock()
   {
-    std::unique_lock<std::mutex> lock(lock_->mutex_);
     lock_->locked_ = false;
-    lock_->cv_.notify_one();
   }
 
   Frame &operator=(const std::span<uint16_t> &other)
   {
-    std::unique_lock<std::mutex> lock(lock_->mutex_);
     data_ = other;
     return *this;
   }
@@ -56,8 +53,6 @@ private:
   struct LockGuard
   {
     std::atomic<bool> locked_;
-    std::mutex mutex_;
-    std::condition_variable cv_;
   };
 
   std::span<uint16_t> data_;

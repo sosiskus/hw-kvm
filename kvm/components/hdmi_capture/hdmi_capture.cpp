@@ -128,6 +128,14 @@ bool HdmiCapture::restart()
 {
   esp_cam_ctlr_stop(cam_);
   esp_cam_ctlr_disable(cam_);
+
+  // the stopped frame never finishes
+  // unlock manually
+  if (frame_start_idx_ < buffer_len_)
+  {
+    frame_buffers_[frame_start_idx_].unlock();
+    frame_start_idx_ = buffer_len_;
+  }
   if (esp_cam_ctlr_enable(cam_) != ESP_OK)
     return false;
   return esp_cam_ctlr_start(cam_) == ESP_OK;
@@ -138,11 +146,19 @@ HdmiCapture::on_frame_start(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, 
 {
   auto *capture = static_cast<HdmiCapture *>(self);
 
-  // lock the buffer before passing it to the DMA
-  capture->frame_buffers_[capture->write_idx_].lock();
-
-  trans->buffer = capture->frame_buffers_[capture->write_idx_].data().data();
-  trans->buflen = capture->frame_buffer_len_;
+  capture->frame_end_idx_ = capture->frame_start_idx_;
+  capture->frame_start_idx_ = buffer_len_;
+  for (size_t i = 0; i < buffer_len_; ++i)
+  {
+    // search for a free slot
+    if (capture->frame_buffers_[i].try_lock())
+    {
+      capture->frame_start_idx_ = i;
+      trans->buffer = capture->frame_buffers_[i].data().data();
+      trans->buflen = capture->frame_buffer_len_;
+      break;
+    }
+  }
   return false; // return false cos no tasks woken
 }
 
@@ -151,11 +167,18 @@ HdmiCapture::on_frame_end(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, vo
 {
   auto *capture = static_cast<HdmiCapture *>(self);
 
-  BaseType_t task_woken = pdFALSE;
-  if (xQueueSendFromISR(capture->frame_queue_, &capture->frame_buffers_[capture->write_idx_], &task_woken) != pdTRUE)
-    return false; // frame queue is full, drop the frame
+  // cam driver is writing into its own intermidiate buffer
+  // this is not the frame end, skip it
+  if (capture->frame_end_idx_ >= buffer_len_)
+    return false;
 
-  capture->write_idx_ = (capture->write_idx_ + 1) % capture->frame_buffers_.size();
+  common::Frame *frame = &capture->frame_buffers_[capture->frame_end_idx_];
+  BaseType_t task_woken = pdFALSE;
+  if (xQueueSendFromISR(capture->frame_queue_, &frame, &task_woken) != pdTRUE)
+  {
+    ESP_LOGE("HdmiCapture", "Failed to send frame to queue from ISR");
+    return false;
+  }
   return task_woken == pdTRUE;
 }
 
@@ -167,16 +190,13 @@ void HdmiCapture::consumer_task(void *arg)
   common::Frame *buf;
   while (true)
   {
-    if (xQueueReceive(capture->frame_queue_, &buf, portMAX_DELAY) != pdTRUE)
-    {
-      vTaskDelay(1);
+    esp_task_wdt_reset(); // reset the watchdog timer to prevent a reset
+    if (xQueueReceive(capture->frame_queue_, &buf, pdMS_TO_TICKS(1000)) != pdTRUE)
       continue;
-    }
 
     buf->height = capture->height_;
     buf->width = capture->width_;
 
     capture->frame_callback_(*buf);
-    esp_task_wdt_reset(); // reset the watchdog timer to prevent a reset
   }
 }

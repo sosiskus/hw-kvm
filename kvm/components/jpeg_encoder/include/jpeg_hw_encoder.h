@@ -7,6 +7,7 @@
 #include "freertos/queue.h"
 
 #include <atomic>
+#include <functional>
 #include <span>
 
 // TODO: moce tile_buffer here!!!!!!!!!!!!!!!!!!!!!

@@ -35,8 +35,8 @@ private:
   // we need only 3 buffers
   // one for dma, one to wait in queue, and one to process
   static constexpr size_t buffer_len_ = 3; 
-  static constexpr size_t queue_size_ = 1;
-  
+  static constexpr size_t queue_size_ = buffer_len_;
+
 
   static bool on_frame_start(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, void *self);
   static bool on_frame_end(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, void *self);
@@ -46,7 +46,8 @@ private:
   esp_cam_ctlr_handle_t cam_{};
   uint16_t width_, height_;
   size_t frame_buffer_len_ = 0;
-  size_t write_idx_ = 0;
+  size_t frame_start_idx_ = buffer_len_; // buffer the DMA is writing
+  size_t frame_end_idx_ = buffer_len_;   // buffer the DMA just finished
 
   QueueHandle_t frame_queue_{};
   std::array<common::Frame, buffer_len_> frame_buffers_{};

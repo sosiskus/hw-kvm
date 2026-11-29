@@ -1,5 +1,8 @@
 #pragma once
+#include <condition_variable>
 #include <cstdint>
+#include <functional>
+#include <mutex>
 #include <set>
 #include <span>
 #include <vector>
