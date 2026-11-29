@@ -126,8 +126,10 @@ public:
     }
 
     // nothing changed, nothing to encode
-    if (dirty_frame_.tile_count == 0)
+    if (dirty_frame_.tile_count == 0){
+      frame.unlock();
       return;
+    }
 
     // half of the frame is dirty, encode the whole frame instead of tiles
     if (dirty_frame_.tile_count >= (double)tiles_total / 1.65)
@@ -172,7 +174,7 @@ public:
   //   return frames_to_encode_;
   // }
 
-  void set_encode_callback(std::function<void(std::span<const uint8_t>)> callback)
+  void set_encode_callback(std::function<void(std::span<const uint8_t>, std::span<const uint16_t>)> callback)
   {
     hw_encoder_.set_encode_callback(std::move(callback));
   }

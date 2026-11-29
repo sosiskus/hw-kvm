@@ -52,7 +52,7 @@ public:
     return true;
   }
 
-  void set_encode_callback(std::function<void(std::span<const uint8_t>)> callback)
+  void set_encode_callback(std::function<void(std::span<const uint8_t>, std::span<const uint16_t>)> callback)
   {
     encode_callback_ = std::move(callback);
   }
@@ -128,7 +128,9 @@ public:
         else
         {
           if (encode_callback_)
-            encode_callback_(jpeg_outbuf_.first(jpeg_size_));
+            encode_callback_(
+                jpeg_outbuf_.first(jpeg_size_),
+                std::span<const uint16_t>(frame->tiles.data(), frame->tile_count));
         }
 
         // release the frame buffer
@@ -151,5 +153,5 @@ private:
 
   jpeg_encoder_handle_t hw_encoder_{};
 
-  std::function<void(std::span<const uint8_t>)> encode_callback_;
+  std::function<void(std::span<const uint8_t>, std::span<const uint16_t>)> encode_callback_;
 };
