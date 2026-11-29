@@ -103,11 +103,11 @@ public:
       {
         for (int tile_x = 0; tile_x < tiles_x; tile_x++)
         {
-          dirty_frame_.tiles[dirty_frame_.tile_count++] = tile_y * tiles_x + tile_x;
           prev_frame_tile_hashes_[tile_y * tiles_x + tile_x] =
               sum_hash_.calc(frame, tile_x, tile_y);
         }
       }
+      dirty_frame_.tile_count = tiles_total;
     }
 
     // STATISTICS: debug only
