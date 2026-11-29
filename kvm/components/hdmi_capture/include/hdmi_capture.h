@@ -49,7 +49,7 @@ private:
   size_t write_idx_ = 0;
 
   QueueHandle_t frame_queue_{};
-  std::array<std::span<uint16_t>, buffer_len_> frame_buffers_{};
+  std::array<common::Frame, buffer_len_> frame_buffers_{};
 
   TaskHandle_t consumer_task_handle_{};
   std::function<void(common::Frame)> frame_callback_{};

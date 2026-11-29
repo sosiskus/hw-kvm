@@ -1,4 +1,4 @@
 idf_component_register(
-    SRCS ""
+    SRCS "common.cpp"
     INCLUDE_DIRS "include"
 )
