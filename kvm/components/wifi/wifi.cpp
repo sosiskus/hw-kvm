@@ -24,8 +24,6 @@ esp_err_t WiFi::init()
   if (esp_wifi_set_mode(WIFI_MODE_STA) != ESP_OK)
     return ESP_FAIL;
 
-  wifi_state_event_group_ = xEventGroupCreate();
-
   return ESP_OK;
 }
 
@@ -145,7 +143,7 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
                                           &instance_got_ip) != ESP_OK)
   {
     ESP_LOGE("WiFi None", "Failed to register IP_EVENT handler");
-    esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler_proxy);
+    esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, instance_any_id);
     return ESP_ERR_INVALID_STATE;
   }
   esp_wifi_stop();
@@ -155,7 +153,7 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi", "ESP wifi set config error: %s", esp_err_to_name(err));
-    handlerCleanup(&event_handler_proxy);
+    handlerCleanup(instance_any_id, instance_got_ip);
     return err;
   }
 
@@ -164,7 +162,7 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi", "ESP wifi start error: %s", esp_err_to_name(err));
-    handlerCleanup(&event_handler_proxy);
+    handlerCleanup(instance_any_id, instance_got_ip);
     return err;
   }
 
@@ -179,7 +177,7 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
                                              WiFiEventBits::NoApFound | WiFiEventBits::AuthFail,
                                          pdTRUE, pdFALSE, portMAX_DELAY);
 
-  handlerCleanup(&event_handler_proxy);
+  handlerCleanup(instance_any_id, instance_got_ip);
 
   ESP_LOGI("WiFi", "wifi: %s ", (bits == WiFiEventBits::Connected ? "CONNECTED" : "FAILED"));
   if (bits == WiFiEventBits::Connected)
@@ -232,10 +230,9 @@ std::expected<std::vector<wifi_ap_record_t>, esp_err_t> WiFi::activeScan()
     return std::unexpected(err);
   }
 
-  // create temp array to hold the records
-  auto *records = new wifi_ap_record_t[ap_count];
+  std::vector<wifi_ap_record_t> records(ap_count);
 
-  err = esp_wifi_scan_get_ap_records(&ap_count, records);
+  err = esp_wifi_scan_get_ap_records(&ap_count, records.data());
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi", "esp_wifi_scan_get_ap_records: %s", esp_err_to_name(err));
@@ -249,12 +246,9 @@ std::expected<std::vector<wifi_ap_record_t>, esp_err_t> WiFi::activeScan()
     return std::unexpected(err);
   }
 
-  // copy the records to a vector and return
-  std::vector<wifi_ap_record_t> vecRecords(&records[0], &records[ap_count]);
-
-  delete[] records;
-
-  return vecRecords;
+  // ap_count is updated to the number of records actually returned
+  records.resize(ap_count);
+  return records;
 }
 
 esp_err_t WiFi::startNone()
@@ -292,7 +286,7 @@ esp_err_t WiFi::startNone()
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi None", "esp_event_handler_instance_register: %s", esp_err_to_name(err));
-    esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, eventHandlerProxy);
+    esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, instance_any_id);
     return err;
   }
 
@@ -300,7 +294,7 @@ esp_err_t WiFi::startNone()
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi None", "ESP wifi stop error: %s", esp_err_to_name(err));
-    handlerCleanup(&eventHandlerProxy);
+    handlerCleanup(instance_any_id, instance_got_ip);
     return err;
   }
 
@@ -308,7 +302,7 @@ esp_err_t WiFi::startNone()
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi None", "ESP wifi set config error: %s", esp_err_to_name(err));
-    handlerCleanup(&eventHandlerProxy);
+    handlerCleanup(instance_any_id, instance_got_ip);
     return err;
   }
 
@@ -316,7 +310,7 @@ esp_err_t WiFi::startNone()
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi None", "ESP wifi start error: %s", esp_err_to_name(err));
-    handlerCleanup(&eventHandlerProxy);
+    handlerCleanup(instance_any_id, instance_got_ip);
     return err;
   }
 
@@ -331,7 +325,7 @@ esp_err_t WiFi::startNone()
 
   ESP_LOGI("WiFi None", "wifi: %s ", (bits == WiFiEventBits::Connected ? "CONNECTED" : "FAILED"));
 
-  handlerCleanup(&eventHandlerProxy);
+  handlerCleanup(instance_any_id, instance_got_ip);
 
   return ESP_OK;
 }
@@ -346,8 +340,8 @@ uint32_t WiFi::getWifiState()
   return wifi_state_;
 }
 
-void WiFi::handlerCleanup(esp_event_handler_t *handlerProxy)
+void WiFi::handlerCleanup(esp_event_handler_instance_t any_id, esp_event_handler_instance_t got_ip)
 {
-  esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, *handlerProxy);
-  esp_event_handler_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, *handlerProxy);
+  esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, any_id);
+  esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, got_ip);
 }

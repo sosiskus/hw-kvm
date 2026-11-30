@@ -44,7 +44,7 @@ private:
     static constexpr EventBits_t AuthFail = BIT3;
   };
 
-  void handlerCleanup(esp_event_handler_t *handlerProxy);
+  void handlerCleanup(esp_event_handler_instance_t any_id, esp_event_handler_instance_t got_ip);
 
   // events for callback
   EventGroupHandle_t wifi_state_event_group_ = xEventGroupCreate();
