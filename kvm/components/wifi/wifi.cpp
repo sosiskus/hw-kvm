@@ -219,10 +219,11 @@ esp_err_t WiFi::startAp(const std::string &ssid, const std::string &pass)
   strcpy(reinterpret_cast<char *>(wifi_conf.ap.password), pass.c_str());
 
   // set max connections and channel
+  // ONLY one connection for safety
   wifi_conf.ap.max_connection = 1;
   wifi_conf.ap.channel = 1;
 
-  // AP needs its own netif (DHCP server), create it once
+  // AP needs its own netif 
   if (!esp_netif_get_handle_from_ifkey("WIFI_AP_DEF") && !esp_netif_create_default_wifi_ap())
   {
     ESP_LOGE("WiFi AP", "Failed to create AP netif");

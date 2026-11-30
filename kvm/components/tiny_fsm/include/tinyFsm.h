@@ -47,8 +47,6 @@
 // #define DBG(str) do { std::cerr << str << std::endl; } while( false )
 // DBG("*** dbg_example *** " << __PRETTY_FUNCTION__);
 
-#define DEFINE_DEFAULT_REACT(x) virtual void react(x const &s) { LOGEF("Unhandled event %s!", #x); };
-
 namespace tinyfsm {
 
     // --------------------------------------------------------------------------

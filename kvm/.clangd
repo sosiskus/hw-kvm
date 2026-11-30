@@ -22,4 +22,4 @@ CompileFlags:
 If:
   PathMatch: (components|main)/.*\.(h|hpp)
 CompileFlags:
-  Add: [-xc++, -std=gnu++26, -I../components/common/include]
+  Add: [-xc++, -std=gnu++26, -I../components/common/include, -I../components/tiny_fsm/include]

@@ -1,6 +1,5 @@
 idf_component_register(
     SRCS "edid.cpp"
-    EMBED_FILES "edid.bin"
     INCLUDE_DIRS "include"
     REQUIRES esp_driver_gpio pthread ulp esp_timer
 )
