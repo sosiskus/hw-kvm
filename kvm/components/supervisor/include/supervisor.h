@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include "common.h"
 #include "consts.h"
 #include "edid.h"
@@ -8,154 +10,46 @@
 #include "wifi.h"
 
 #include "esp_err.h"
-#include "esp_event.h"
 #include "esp_log.h"
-#include "esp_netif.h"
-#include "esp_wifi.h"
-#include "nvs_flash.h"
-
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 
 #define DEFINE_DEFAULT_REACT(x)                                                                    \
   virtual void react(x const &s)                                                                   \
   {                                                                                                \
     ESP_LOGE("SupervisorStates", "Unhandled event %s!", #x);                                       \
   };
-#define dispatchs(X, ...) SupervisorStates::dispatch(SupervisorStates::X{__VA_ARGS__})
+
+// queue events
+#define dispatchs(X, ...) Supervisor::get().send_to_queue(SupervisorStates::X{__VA_ARGS__})
 
 class Supervisor
 {
 public:
-  static Supervisor &get()
-  {
-    static Supervisor instance;
-    return instance;
-  }
+  static Supervisor &get();
 
-  void initSystems()
-  {
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND)
-    {
-      ESP_ERROR_CHECK(nvs_flash_erase());
-      err = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(err);
+  // send event to the queue, it will be dispatched on the same task that called runEventLoop()
+  // thread safe, but CANNOT be called from ISRs
+  template <typename E> void send_to_queue(const E &event);
 
-    ESP_ERROR_CHECK(kvs.open(common::nvsStorageName.data(), NVS_READWRITE));
+  // dispatches events one by one
+  // must be called on the same task that SupervisorStates::start()
+  void runEventLoop();
 
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
+  void initSystems();
 
-    esp_netif_create_default_wifi_sta();
-
-    // start EDID
-    auto ok = edid.start_advertise(common::edidImage, common::edidSdaPin, common::edidSclPin);
-    if (!ok)
-      ESP_LOGE("Supervisor", "Failed to start EDID");
-
-      // init WiFi
-    ESP_ERROR_CHECK(wifi.init());
-    
-
-  }
-
-  bool firstConfig()
-  {
-    // check first config flag
-    auto [flag, err] = kvs.loadInt(common::nvsFirstConfigFlag.data(), 1);
-    if (err != ESP_OK)
-    {
-      ESP_LOGE("Supervisor", "Failed to load first config flag from NVS: %s", esp_err_to_name(err));
-      return true;
-    }
-
-    return flag == 1;
-  }
+  bool firstConfig();
 
   // empty ssid = no saved creds
-  common::WiFiCreds loadSavedCreds()
-  {
-    auto [name, err] = kvs.loadString(common::nvsWiFiStaName.data());
-    if (err != ESP_OK)
-    {
-      ESP_LOGE("Supervisor", "Failed to load WiFi sta name from NVS: %s", esp_err_to_name(err));
-      return {};
-    }
+  common::WiFiCreds loadSavedCreds();
 
-    auto [pass, err2] = kvs.loadString(common::nvsWiFiStaPass.data());
-    if (err2 != ESP_OK)
-    {
-      ESP_LOGE("Supervisor", "Failed to load WiFi sta pass from NVS:%s", esp_err_to_name(err2));
-      return {};
-    }
+  esp_err_t saveCredsToNVS(common::WiFiCreds creds);
 
-    return {name, pass};
-  }
+  esp_err_t connectToWiFi(common::WiFiCreds creds);
 
-  esp_err_t saveCredsToNVS(common::WiFiCreds creds){
-    
-    auto err = kvs.save(common::nvsWiFiStaName.data(), creds.ssid);
-    if (err != ESP_OK)
-    {
-      ESP_LOGE("Supervisor", "Failed to save WiFi sta name to NVS:%s", esp_err_to_name(err));
-      return err;
-    }
+  esp_err_t startAP();
 
-    err = kvs.save(common::nvsWiFiStaPass.data(), creds.pass);
-    if (err != ESP_OK)
-    {
-      ESP_LOGE("Supervisor", "Failed to save WiFi sta pass to NVS:%s", esp_err_to_name(err));
-      return err;
-    }
-
-    // set first config flag to 0
-    err = kvs.save(common::nvsFirstConfigFlag.data(), int64_t(0));
-    if (err != ESP_OK)
-    {
-      ESP_LOGE("Supervisor", "Failed to save first config flag to NVS:%s", esp_err_to_name(err));
-      return err;
-    }
-
-    connected_sta_creds_ = creds;
-
-    return ESP_OK;
-  }
-
-  esp_err_t connectToWiFi(common::WiFiCreds creds)
-  {
-    return wifi.connect(creds.ssid, creds.pass);
-  }
-
-  esp_err_t startAP()
-  {
-    return wifi.startAp(common::defaultApSsid.data(), common::defaultApPass.data());
-  }
-
-  void startWiFiSearch()
-  {
-    while(true)
-    {
-      auto scanResult = WiFi::activeScan();
-      if (!scanResult)
-      {
-        ESP_LOGE("Supervisor", "WiFi scan failed: %s", esp_err_to_name(scanResult.error()));
-        vTaskDelay(pdMS_TO_TICKS(5000));
-        continue;
-      }
-
-      for (const auto &ap : scanResult.value())
-      {
-        std::string ssid(reinterpret_cast<const char *>(ap.ssid));
-        if (ssid == connected_sta_creds_.ssid)
-        {
-          dispatchs(STA_FOUND, .creds = connected_sta_creds_);
-          return;
-        }
-      }
-
-      vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-  }
+  void wifiScanOnce();
 
 private:
   Supervisor() = default;
@@ -170,6 +64,9 @@ private:
   WiFi wifi;
 
   common::WiFiCreds connected_sta_creds_;
+
+  // queue for FSM events
+  QueueHandle_t event_queue_ = xQueueCreate(common::fsmEventQueueSize, sizeof(std::function<void()> *));
 };
 
 class SupervisorStates : public tinyfsm::Fsm<SupervisorStates>
@@ -271,3 +168,13 @@ public:
     ESP_LOGI("SupervisorStatesArg", "No entry action provided");
   };
 };
+
+template <typename E> void Supervisor::send_to_queue(const E &event)
+{
+  auto *action = new std::function<void()>([event] { SupervisorStates::dispatch(event); });
+  if (xQueueSend(event_queue_, &action, pdMS_TO_TICKS(100)) != pdTRUE)
+  {
+    ESP_LOGE("Supervisor", "Event queue full, event dropped");
+    delete action;
+  }
+}

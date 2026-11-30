@@ -63,6 +63,11 @@ struct WiFiCreds
 {
   std::string ssid;
   std::string pass;
+
+  bool operator==(const WiFiCreds &other) const
+  {
+    return ssid == other.ssid && pass == other.pass;
+  }
 };
 
 struct Point
