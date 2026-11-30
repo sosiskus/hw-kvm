@@ -35,7 +35,7 @@ private:
   // we need only 3 buffers
   // one for dma, one to wait in queue, and one to process
   static constexpr size_t buffer_len_ = 3; 
-  static constexpr size_t queue_size_ = buffer_len_;
+  static constexpr size_t queue_size_ = 1;
 
 
   static bool on_frame_start(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, void *self);

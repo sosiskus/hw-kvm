@@ -48,7 +48,7 @@ public:
           auto *encoder = static_cast<JpegEncoder *>(arg);
           encoder->hw_encoder_.task();
         },
-        "jpeg_encoder_task", 8192, this, 5, nullptr, 1);
+        "jpeg_encoder_task", 8192, this, 5, nullptr, 0);
   }
   ~JpegEncoder()
   {

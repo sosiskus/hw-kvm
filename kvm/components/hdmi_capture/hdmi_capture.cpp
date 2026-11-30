@@ -174,6 +174,12 @@ HdmiCapture::on_frame_end(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, vo
 
   common::Frame *frame = &capture->frame_buffers_[capture->frame_end_idx_];
   BaseType_t task_woken = pdFALSE;
+
+  // consumer has not taken the previous frame yet: drop it, keep the newest
+  common::Frame *stale = nullptr;
+  if (xQueueReceiveFromISR(capture->frame_queue_, &stale, &task_woken) == pdTRUE)
+    stale->unlock();
+
   if (xQueueSendFromISR(capture->frame_queue_, &frame, &task_woken) != pdTRUE)
   {
     ESP_LOGE("HdmiCapture", "Failed to send frame to queue from ISR");
