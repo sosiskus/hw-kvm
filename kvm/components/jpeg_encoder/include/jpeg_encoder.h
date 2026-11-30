@@ -85,9 +85,6 @@ public:
       {
         for (int tile_x = 0; tile_x < tiles_x; tile_x++)
         {
-          if (frames_to_encode_.size() >= tiles_total / 2)
-            break; // half of the frame is dirty, encode the whole frame instead of tiles
-
           // const auto hash = SimpleHash::calc(frame, tile_x, tile_y, tile_size_);
           const auto hash = sum_hash_.calc(frame, tile_x, tile_y);
 
