@@ -77,8 +77,9 @@ struct stWiFiConnectI : SupervisorStatesArg<common::WiFiCreds>
 {
   void react(SUCCESS const &s) override
   {
+    auto creds = std::any_cast<common::WiFiCreds>(s.arg);
     // save creds to NVS
-    auto err = su.saveCredsToNVS(s.creds);
+    auto err = su.saveCredsToNVS(creds);
     if (err != ESP_OK)
     {
         ESP_LOGE("SupervisorStates", "Failed to save WiFi credentials to NVS:%s", esp_err_to_name(err));
@@ -100,7 +101,7 @@ struct stWiFiConnectI : SupervisorStatesArg<common::WiFiCreds>
   {
     auto err = su.connectToWiFi(creds);
     if (err == ESP_OK)
-      dispatchs(SUCCESS, .creds = creds);
+      dispatchs(SUCCESS, .arg = creds);
     else if (err == ESP_ERR_WIFI_PASSWORD)
       dispatchs(WRONG_CREDENTIALS, .err = err);
     else
@@ -149,6 +150,13 @@ struct stWifiSearch : SupervisorStates
     transit<stWiFiConnect>(s.creds);
   }
 
+  // wifi sta not found, wait and scan again
+  void react(STA_NOT_FOUND const &s) override
+  {
+    vTaskDelay(pdMS_TO_TICKS(common::wifiSearchIntervalMs));
+    su.wifiScanOnce();
+  }
+
   // new creds via the AP page
   void react(STA_GOT_CREDENTIALS const &s) override
   {
@@ -157,7 +165,7 @@ struct stWifiSearch : SupervisorStates
 
   void entry() override
   {
-    su.startWiFiSearch();
+    su.wifiScanOnce();
   }
 };
 

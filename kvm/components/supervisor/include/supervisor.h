@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <any>
 
 #include "common.h"
 #include "consts.h"
@@ -96,6 +97,7 @@ protected:
 
   struct SUCCESS : tinyfsm::Event
   {
+    std::any arg;
   };
 
   struct FIRST_TIME_CONFIG : tinyfsm::Event
