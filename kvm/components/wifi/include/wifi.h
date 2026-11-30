@@ -29,6 +29,8 @@ public:
   // dissconnects from current station
   esp_err_t disconnect();
 
+  esp_err_t startAp(const std::string &ssid, const std::string &pass);
+
   // Blocking active scan
   // Returns vector of wifi_ap_record_t and esp_err_t
   static std::expected<std::vector<wifi_ap_record_t>, esp_err_t> activeScan();

@@ -27,8 +27,8 @@ esp_err_t WiFi::init()
   return ESP_OK;
 }
 
-IRAM_ATTR void WiFi::staEventHandler(esp_event_base_t event_base, int32_t event_id,
-                                     void *event_data)
+IRAM_ATTR void
+WiFi::staEventHandler(esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
   ESP_LOGI("WiFi", "WiFi event captured: %ld", event_id);
 
@@ -77,8 +77,8 @@ IRAM_ATTR void WiFi::staEventHandler(esp_event_base_t event_base, int32_t event_
   }
 }
 
-IRAM_ATTR void WiFi::noneEventHandler(esp_event_base_t event_base, int32_t event_id,
-                                      void *event_data)
+IRAM_ATTR void
+WiFi::noneEventHandler(esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
   ESP_LOGI("WiFi None", "WiFi event captured: %ld", event_id);
   wifi_state_ = event_id;
@@ -132,15 +132,15 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
   ESP_LOGI("WiFi", "connecting to %s", wifi_conf.sta.ssid);
   esp_event_handler_t event_handler_proxy = EVENT_HANDLER_PROXY(staEventHandler);
 
-  if (esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler_proxy, this,
-                                          &instance_any_id) != ESP_OK)
+  if (esp_event_handler_instance_register(
+          WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler_proxy, this, &instance_any_id) != ESP_OK)
   {
     ESP_LOGE("WiFi None", "Failed to register WIFI_EVENT handler");
     return ESP_ERR_INVALID_STATE;
   }
 
-  if (esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, event_handler_proxy, this,
-                                          &instance_got_ip) != ESP_OK)
+  if (esp_event_handler_instance_register(
+          IP_EVENT, IP_EVENT_STA_GOT_IP, event_handler_proxy, this, &instance_got_ip) != ESP_OK)
   {
     ESP_LOGE("WiFi None", "Failed to register IP_EVENT handler");
     esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, instance_any_id);
@@ -172,10 +172,11 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
 
   ESP_LOGI("WiFi", "================================");
   // wait for connection or failure
-  EventBits_t bits = xEventGroupWaitBits(wifi_state_event_group_,
-                                         WiFiEventBits::Connected | WiFiEventBits::Fail |
-                                             WiFiEventBits::NoApFound | WiFiEventBits::AuthFail,
-                                         pdTRUE, pdFALSE, portMAX_DELAY);
+  EventBits_t bits = xEventGroupWaitBits(
+      wifi_state_event_group_,
+      WiFiEventBits::Connected | WiFiEventBits::Fail | WiFiEventBits::NoApFound |
+          WiFiEventBits::AuthFail,
+      pdTRUE, pdFALSE, portMAX_DELAY);
 
   handlerCleanup(instance_any_id, instance_got_ip);
 
@@ -197,6 +198,63 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
   }
 
   return ESP_ERR_WIFI_BASE;
+}
+
+esp_err_t WiFi::startAp(const std::string &ssid, const std::string &pass)
+{
+  if (ssid.empty())
+    return ESP_ERR_INVALID_ARG;
+
+  wifi_config_t wifi_conf{};
+  if (pass.empty())
+    wifi_conf.ap.authmode = WIFI_AUTH_OPEN;
+  else
+    wifi_conf.ap.authmode = WIFI_AUTH_WPA2_PSK;
+
+  if (ssid.length() >= 32 || pass.length() >= 64)
+    return ESP_ERR_INVALID_ARG;
+
+  // copy ssid and password to config struct
+  strcpy(reinterpret_cast<char *>(wifi_conf.ap.ssid), ssid.c_str());
+  strcpy(reinterpret_cast<char *>(wifi_conf.ap.password), pass.c_str());
+
+  // set max connections and channel
+  wifi_conf.ap.max_connection = 1;
+  wifi_conf.ap.channel = 1;
+
+  // AP needs its own netif (DHCP server), create it once
+  if (!esp_netif_get_handle_from_ifkey("WIFI_AP_DEF") && !esp_netif_create_default_wifi_ap())
+  {
+    ESP_LOGE("WiFi AP", "Failed to create AP netif");
+    return ESP_FAIL;
+  }
+
+  esp_wifi_stop();
+
+  // set config and start wifi in ap+sta mode, sta is kept for scanning
+  auto err = esp_wifi_set_mode(WIFI_MODE_APSTA);
+  if (err != ESP_OK)
+  {
+    ESP_LOGE("WiFi AP", "ESP wifi set mode error: %s", esp_err_to_name(err));
+    return err;
+  }
+
+  err = esp_wifi_set_config(WIFI_IF_AP, &wifi_conf);
+  if (err != ESP_OK)
+  {
+    ESP_LOGE("WiFi AP", "ESP wifi set config error: %s", esp_err_to_name(err));
+    return err;
+  }
+
+  err = esp_wifi_start();
+  if (err != ESP_OK)
+  {
+    ESP_LOGE("WiFi AP", "ESP wifi start error: %s", esp_err_to_name(err));
+    return err;
+  }
+
+  ESP_LOGI("WiFi AP", "AP started with SSID: %s", ssid.c_str());
+  return ESP_OK;
 }
 
 std::expected<std::vector<wifi_ap_record_t>, esp_err_t> WiFi::activeScan()
@@ -273,16 +331,16 @@ esp_err_t WiFi::startNone()
 
   esp_event_handler_t eventHandlerProxy = EVENT_HANDLER_PROXY(noneEventHandler);
 
-  auto err = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, eventHandlerProxy,
-                                                 this, &instance_any_id);
+  auto err = esp_event_handler_instance_register(
+      WIFI_EVENT, ESP_EVENT_ANY_ID, eventHandlerProxy, this, &instance_any_id);
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi None", "esp_event_handler_instance_register: %s", esp_err_to_name(err));
     return err;
   }
 
-  err = esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, eventHandlerProxy, this,
-                                            &instance_got_ip);
+  err = esp_event_handler_instance_register(
+      IP_EVENT, IP_EVENT_STA_GOT_IP, eventHandlerProxy, this, &instance_got_ip);
   if (err != ESP_OK)
   {
     ESP_LOGE("WiFi None", "esp_event_handler_instance_register: %s", esp_err_to_name(err));
@@ -319,9 +377,9 @@ esp_err_t WiFi::startNone()
     ESP_LOGE("WiFi None", "Failed to disable power saving");
 
   ESP_LOGI("WiFi None", "================================");
-  EventBits_t bits =
-      xEventGroupWaitBits(wifi_state_event_group_, WiFiEventBits::Connected | WiFiEventBits::Fail,
-                          pdTRUE, pdFALSE, portMAX_DELAY);
+  EventBits_t bits = xEventGroupWaitBits(
+      wifi_state_event_group_, WiFiEventBits::Connected | WiFiEventBits::Fail, pdTRUE, pdFALSE,
+      portMAX_DELAY);
 
   ESP_LOGI("WiFi None", "wifi: %s ", (bits == WiFiEventBits::Connected ? "CONNECTED" : "FAILED"));
 

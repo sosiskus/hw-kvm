@@ -59,6 +59,12 @@ private:
   std::shared_ptr<LockGuard> lock_;
 };
 
+struct WiFiCreds
+{
+  std::string ssid;
+  std::string pass;
+};
+
 struct Point
 {
   int x, y;
