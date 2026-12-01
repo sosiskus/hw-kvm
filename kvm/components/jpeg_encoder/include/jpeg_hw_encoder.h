@@ -48,6 +48,9 @@ public:
     if (xQueueSend(frame_queue_, &frame_copy, 0) != pdTRUE)
     {
       ESP_LOGE("JpegHwEncoder", "Failed to send frame to queue");
+      // encoder is busy, drop the frame
+      frame_copy->frame.unlock();
+      delete frame_copy;
       return false;
     }
     return true;

@@ -31,6 +31,9 @@ public:
 
   esp_err_t startAp(const std::string &ssid, const std::string &pass);
 
+  // AP off, STA stays connected
+  esp_err_t stopAp();
+
   // Blocking active scan
   // Returns vector of wifi_ap_record_t and esp_err_t
   static std::expected<std::vector<wifi_ap_record_t>, esp_err_t> activeScan();

@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -11,9 +12,27 @@ namespace common
 {
 inline constexpr std::span<const uint8_t, 128> edidImage{edid_bin_start, 128};
 
-// DDC (EDID) i2c pins
-inline constexpr gpio_num_t edidSdaPin = GPIO_NUM_21;
-inline constexpr gpio_num_t edidSclPin = GPIO_NUM_22;
+// DDC (EDID) i2c pins, served by the ULP: must be LP IO (GPIO0-7 on ESP32-S31)
+inline constexpr gpio_num_t edidSdaPin = GPIO_NUM_5;
+inline constexpr gpio_num_t edidSclPin = GPIO_NUM_6;
+
+// TFP401A control pins
+inline constexpr gpio_num_t tfpPowerDownPin = GPIO_NUM_2; // PD#: 1 = running
+inline constexpr gpio_num_t tfpLinkActivePin = GPIO_NUM_3; // SCDT: 1 = HDMI link active
+inline constexpr gpio_num_t hotPlugPin = GPIO_NUM_4;       // HPD to the PC
+
+// TFP401A video bus, RGB565
+inline constexpr gpio_num_t videoPclkPin = GPIO_NUM_54;
+inline constexpr gpio_num_t videoVsyncPin = GPIO_NUM_56;
+inline constexpr gpio_num_t videoDePin = GPIO_NUM_57;
+inline constexpr std::array<gpio_num_t, 16> videoDataPins = {
+    GPIO_NUM_46, GPIO_NUM_47, GPIO_NUM_48, GPIO_NUM_49, GPIO_NUM_50, GPIO_NUM_51,
+    GPIO_NUM_52, GPIO_NUM_53, GPIO_NUM_35, GPIO_NUM_38, GPIO_NUM_39, GPIO_NUM_40,
+    GPIO_NUM_42, GPIO_NUM_43, GPIO_NUM_44, GPIO_NUM_45};
+
+// capture resolution, must match the mode advertised in edid.bin
+inline constexpr uint16_t captureWidth = 1280;
+inline constexpr uint16_t captureHeight = 720;
 
 // NVS storage name
 inline constexpr std::string_view nvsStorageName = "storage";

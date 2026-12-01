@@ -258,6 +258,14 @@ esp_err_t WiFi::startAp(const std::string &ssid, const std::string &pass)
   return ESP_OK;
 }
 
+esp_err_t WiFi::stopAp()
+{
+  auto err = esp_wifi_set_mode(WIFI_MODE_STA);
+  if (err != ESP_OK)
+    ESP_LOGE("WiFi AP", "ESP wifi set mode error: %s", esp_err_to_name(err));
+  return err;
+}
+
 std::expected<std::vector<wifi_ap_record_t>, esp_err_t> WiFi::activeScan()
 {
   wifi_scan_config_t scan_conf = {
