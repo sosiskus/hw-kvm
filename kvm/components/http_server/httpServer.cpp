@@ -124,6 +124,9 @@ constexpr std::string_view HttpServer::mainPageLanding = R"V0G0N(<!DOCTYPE html>
 
 httpd_handle_t HttpServer::start_server()
 {
+  if (server_)
+    return server_;
+
   httpd_handle_t server = nullptr;
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.stack_size = 4096 * 8;
