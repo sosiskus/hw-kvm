@@ -20,6 +20,12 @@ public:
   // returned httpd_handle_t can be ignored
   httpd_handle_t start_server();
 
+  bool has_clients()
+  {
+    std::lock_guard lock(clients_mutex_);
+    return !websocket_client_fds_.empty();
+  }
+
   void send_video_frame(std::span<const uint8_t> data)
   {
     httpd_ws_frame_t ws_pkt = {};
