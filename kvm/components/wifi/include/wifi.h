@@ -24,7 +24,9 @@ public:
   esp_err_t startNone();
 
   // tries to connect provided station
-  esp_err_t connect(const std::string &ssid, const std::string &pass);
+  // ESP_ERR_TIMEOUT if not connected in timeout_m
+  //  in AP mode the AP stays up until connects
+  esp_err_t connect(const std::string &ssid, const std::string &pass, uint32_t timeout_ms = 20000);
 
   // dissconnects from current station
   esp_err_t disconnect();

@@ -106,7 +106,7 @@ IRAM_ATTR void WiFi::apEventHandler(esp_event_base_t eventBase, int32_t eventId,
   // TODO: Implement AP event handling, if WiFi is lost
 }
 
-esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
+esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass, uint32_t timeout_ms)
 {
   if (ssid.empty() && pass.empty())
     return ESP_ERR_INVALID_ARG;
@@ -146,9 +146,21 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
     esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, instance_any_id);
     return ESP_ERR_INVALID_STATE;
   }
-  esp_wifi_stop();
 
-  // set config and start wifi in sta mode
+  // late events of a previous attempt
+  xEventGroupClearBits(
+      wifi_state_event_group_, WiFiEventBits::Connected | WiFiEventBits::Fail |
+                                   WiFiEventBits::NoApFound | WiFiEventBits::AuthFail);
+
+  wifi_mode_t mode = WIFI_MODE_NULL;
+  esp_wifi_get_mode(&mode);
+  const bool keep_ap = (mode == WIFI_MODE_APSTA);
+
+  if (!keep_ap)
+    esp_wifi_stop(); // restart ALL in STA only mode
+  else
+    esp_wifi_disconnect(); // keep AP while reconnecting 
+
   auto err = esp_wifi_set_config(WIFI_IF_STA, &wifi_conf);
   if (err != ESP_OK)
   {
@@ -157,11 +169,14 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
     return err;
   }
 
-  // start wifi
-  err = esp_wifi_start();
+  if (!keep_ap)
+    err = esp_wifi_start();
+  else
+    err = esp_wifi_connect();
+  
   if (err != ESP_OK)
   {
-    ESP_LOGE("WiFi", "ESP wifi start error: %s", esp_err_to_name(err));
+    ESP_LOGE("WiFi", "ESP wifi start/connect error: %s", esp_err_to_name(err));
     handlerCleanup(instance_any_id, instance_got_ip);
     return err;
   }
@@ -176,7 +191,15 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass)
       wifi_state_event_group_,
       WiFiEventBits::Connected | WiFiEventBits::Fail | WiFiEventBits::NoApFound |
           WiFiEventBits::AuthFail,
-      pdTRUE, pdFALSE, portMAX_DELAY);
+      pdTRUE, pdFALSE, pdMS_TO_TICKS(timeout_ms));
+
+  if (bits == 0)
+  {
+    ESP_LOGE("WiFi", "Connect timeout");
+    esp_wifi_disconnect();
+    handlerCleanup(instance_any_id, instance_got_ip);
+    return ESP_ERR_TIMEOUT;
+  }
 
   handlerCleanup(instance_any_id, instance_got_ip);
 
