@@ -177,7 +177,7 @@ private:
 
   httpd_uri_t first_config_post = {
       .uri = "/first-config",
-      .method = HTTP_GET,
+      .method = HTTP_POST,
       .handler = first_config_post_handler,
       .user_ctx = this,
   };
