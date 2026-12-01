@@ -1,4 +1,5 @@
 #include "hdmi_capture.h"
+#include "consts.h"
 
 #include "esp_cam_ctlr_dvp.h"
 #include "esp_log.h"
@@ -16,6 +17,9 @@
 
 bool HdmiCapture::init(Pins pins, uint16_t width, uint16_t height)
 {
+  if (initialized_)
+    return true;
+
   width_ = width;
   height_ = height;
   // set the frame dimensions
@@ -111,17 +115,59 @@ bool HdmiCapture::init(Pins pins, uint16_t width, uint16_t height)
     return false;
   }
 
+  // register link change ISR
+  gpio_config_t io = {
+      .pin_bit_mask = 1ULL << common::tfpLinkActivePin,
+      .mode = GPIO_MODE_INPUT,
+      .pull_up_en = GPIO_PULLUP_DISABLE,
+      .pull_down_en = GPIO_PULLDOWN_DISABLE,
+      .intr_type = GPIO_INTR_ANYEDGE,
+  };
+  auto err = gpio_config(&io);
+  if (err != ESP_OK)
+  {
+    ESP_LOGE("HdmiCapture", "GPIO config failed: %s", esp_err_to_name(err));
+    return false;
+  }
+
+  err = gpio_install_isr_service(0);
+  if (err != ESP_OK)
+  {
+    ESP_LOGE("HdmiCapture", "GPIO ISR service failed: %s", esp_err_to_name(err));
+    return false;
+  }
+
+  err = gpio_isr_handler_add(common::tfpLinkActivePin, &HdmiCapture::on_hdmi_link_change, this);
+  if (err != ESP_OK)
+  {
+    ESP_LOGE("HdmiCapture", "GPIO ISR handler add failed: %s", esp_err_to_name(err));
+    return false;
+  }
+
+  initialized_ = true;
+
   return true;
 }
 
 bool HdmiCapture::start_stream(std::function<void(common::Frame)> callback)
 {
+  if (started_)
+    return true;
+
   frame_callback_ = std::move(callback);
 
   xTaskCreatePinnedToCore(
       consumer_task, "hdmi_capture_task", 8192, this, 5, &consumer_task_handle_, 1);
 
-  return esp_cam_ctlr_start(cam_) == ESP_OK;
+  auto err = esp_cam_ctlr_start(cam_);
+  if (err != ESP_OK)
+  {
+    ESP_LOGE("HdmiCapture", "Failed to start DVP controller: %s", esp_err_to_name(err));
+    return false;
+  }
+
+  started_ = true;
+  return true;
 }
 
 bool HdmiCapture::restart()
@@ -162,6 +208,17 @@ HdmiCapture::on_frame_start(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, 
   return false; // return false cos no tasks woken
 }
 
+IRAM_ATTR void HdmiCapture::on_hdmi_link_change(void *arg)
+{
+  // send to consumer queu nullptr as flag to restart the capture
+  auto *capture = static_cast<HdmiCapture *>(arg);
+  if (!capture->started_)
+    return;
+
+  common::Frame *frame = nullptr;
+  xQueueSendFromISR(capture->frame_queue_, &frame, nullptr);
+}
+
 IRAM_ATTR bool
 HdmiCapture::on_frame_end(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, void *self)
 {
@@ -175,9 +232,10 @@ HdmiCapture::on_frame_end(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, vo
   common::Frame *frame = &capture->frame_buffers_[capture->frame_end_idx_];
   BaseType_t task_woken = pdFALSE;
 
-  // consumer has not taken the previous frame yet: drop it, keep the newest
+  // unlock the previous frame
+  // if it is not consumed yet
   common::Frame *stale = nullptr;
-  if (xQueueReceiveFromISR(capture->frame_queue_, &stale, &task_woken) == pdTRUE)
+  if (xQueueReceiveFromISR(capture->frame_queue_, &stale, &task_woken) == pdTRUE && stale)
     stale->unlock();
 
   if (xQueueSendFromISR(capture->frame_queue_, &frame, &task_woken) != pdTRUE)
@@ -199,6 +257,15 @@ void HdmiCapture::consumer_task(void *arg)
     esp_task_wdt_reset(); // reset the watchdog timer to prevent a reset
     if (xQueueReceive(capture->frame_queue_, &buf, pdMS_TO_TICKS(1000)) != pdTRUE)
       continue;
+
+    if (buf == nullptr)
+    {
+      vTaskDelay(pdMS_TO_TICKS(100)); // wait for stabil link
+      ESP_LOGI("HdmiCapture", "HDMI link change detected, restarting capture");
+      if (!capture->restart())
+        ESP_LOGE("HdmiCapture", "Failed to restart capture");
+      continue;
+    }
 
     buf->height = capture->height_;
     buf->width = capture->width_;

@@ -37,7 +37,7 @@ private:
   static constexpr size_t buffer_len_ = 3; 
   static constexpr size_t queue_size_ = 1;
 
-
+  static void on_hdmi_link_change(void *arg);
   static bool on_frame_start(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, void *self);
   static bool on_frame_end(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, void *self);
 
@@ -54,4 +54,7 @@ private:
 
   TaskHandle_t consumer_task_handle_{};
   std::function<void(common::Frame)> frame_callback_{};
+
+  std::atomic<bool> initialized_{false};
+  std::atomic<bool> started_{false};
 };

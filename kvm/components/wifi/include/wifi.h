@@ -30,6 +30,10 @@ public:
 
   // dissconnects from current station
   esp_err_t disconnect();
+  void set_disconnect_callback(std::function<void()> cb)
+  {
+    dissconnect_callback_ = std::move(cb);
+  }
 
   esp_err_t startAp(const std::string &ssid, const std::string &pass);
 
@@ -41,6 +45,12 @@ public:
   static std::expected<std::vector<wifi_ap_record_t>, esp_err_t> activeScan();
 
   uint32_t getWifiState();
+  // FORCES to check sta status
+  bool is_sta_connected()
+  {
+    wifi_ap_record_t ap_info;
+    return esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK;
+  }
 
 private:
   struct WiFiEventBits
@@ -64,5 +74,6 @@ private:
 
   SemaphoreHandle_t sem = xSemaphoreCreateBinary();
 
-  uint32_t wifi_state_ = 0;
+  uint32_t wifi_state_ = WIFI_EVENT_STA_STOP;
+  std::function<void()> dissconnect_callback_;
 };

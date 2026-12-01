@@ -24,6 +24,23 @@ esp_err_t WiFi::init()
   if (esp_wifi_set_mode(WIFI_MODE_STA) != ESP_OK)
     return ESP_FAIL;
 
+  // init disconnect callback
+  esp_event_handler_instance_register(
+      WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED,
+      [](void *arg, esp_event_base_t, int32_t, void *)
+      {
+        auto *self = static_cast<WiFi *>(arg);
+
+        // launch callback only if STA was connected
+        if (self->wifi_state_ != IP_EVENT_STA_GOT_IP)
+          return;
+        self->wifi_state_ = WIFI_EVENT_STA_DISCONNECTED;
+
+        if (self->dissconnect_callback_)
+          self->dissconnect_callback_();
+      },
+      this, nullptr);
+
   return ESP_OK;
 }
 
@@ -159,7 +176,7 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass, uint32
   if (!keep_ap)
     esp_wifi_stop(); // restart ALL in STA only mode
   else
-    esp_wifi_disconnect(); // keep AP while reconnecting 
+    esp_wifi_disconnect(); // keep AP while reconnecting
 
   auto err = esp_wifi_set_config(WIFI_IF_STA, &wifi_conf);
   if (err != ESP_OK)
@@ -173,10 +190,10 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass, uint32
     err = esp_wifi_start();
   else
     err = esp_wifi_connect();
-  
+
   if (err != ESP_OK)
   {
-    ESP_LOGE("WiFi", "ESP wifi start/connect error: %s", esp_err_to_name(err));
+    ESP_LOGE("WiFi", "ESP wifi start or connect error: %s", esp_err_to_name(err));
     handlerCleanup(instance_any_id, instance_got_ip);
     return err;
   }
@@ -246,7 +263,7 @@ esp_err_t WiFi::startAp(const std::string &ssid, const std::string &pass)
   wifi_conf.ap.max_connection = 1;
   wifi_conf.ap.channel = 1;
 
-  // AP needs its own netif 
+  // AP needs its own netif
   if (!esp_netif_get_handle_from_ifkey("WIFI_AP_DEF") && !esp_netif_create_default_wifi_ap())
   {
     ESP_LOGE("WiFi AP", "Failed to create AP netif");

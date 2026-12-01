@@ -19,25 +19,13 @@ class JpegEncoder
 {
 
 public:
-  JpegEncoder()
-  {
-    // allocate tile buffer for max frame size
-    const jpeg_encode_memory_alloc_cfg_t in_cfg = {.buffer_direction = JPEG_ENC_ALLOC_INPUT_BUFFER};
+  JpegEncoder() = default;
+  ~JpegEncoder() = default;
 
-    // // alloc tile buffer queue
-    // for (auto &buf : tile_buffer_)
-    // {
-    //   size_t size = 0;
-    //   auto mem = jpeg_alloc_encoder_mem(1280 * 720 * sizeof(uint16_t), &in_cfg, &size);
-    //   if (mem)
-    //   {
-    //     buf = {static_cast<uint16_t *>(mem), size / sizeof(uint16_t)};
-    //   }
-    //   else
-    //   {
-    //     assert(false && "Failed to allocate tile buffer");
-    //   }
-    // }
+  void init()
+  {
+    if (initialized_)
+      return;
 
     sum_hash_.set_equality_threshold(15, 48); // 15 for block, 48 for tile
 
@@ -49,10 +37,8 @@ public:
           encoder->hw_encoder_.task();
         },
         "jpeg_encoder_task", 8192, this, 5, nullptr, 0);
-  }
-  ~JpegEncoder()
-  {
-    // free(tile_buffer_.data());
+
+    initialized_ = true;
   }
 
   // Encodes a frame of RGB data into JPEG format
@@ -126,7 +112,8 @@ public:
     }
 
     // nothing changed, nothing to encode
-    if (dirty_frame_.tile_count == 0){
+    if (dirty_frame_.tile_count == 0)
+    {
       frame.unlock();
       return;
     }
@@ -174,7 +161,8 @@ public:
   //   return frames_to_encode_;
   // }
 
-  void set_encode_callback(std::function<void(std::span<const uint8_t>, std::span<const uint16_t>)> callback)
+  void set_encode_callback(
+      std::function<void(std::span<const uint8_t>, std::span<const uint16_t>)> callback)
   {
     hw_encoder_.set_encode_callback(std::move(callback));
   }
@@ -185,7 +173,7 @@ private:
   static constexpr int hash_block_size_ = 4;
   // static constexpr int tile_buffer_queue_size_ = 3;
 
-   common::DirtyFrame dirty_frame_;
+  common::DirtyFrame dirty_frame_;
 
   bool encode_jpeg(const common::DirtyFrame &dirty_frame)
   {
@@ -205,7 +193,6 @@ private:
     // so task asyncly encodes 0th frame, encode_jpeg() can take 1st frame, and hdmi_capture.cpp can
     // take 2nd frame 3 frames take 1280*720*2*3 = 5.5MB, which is fine for 16MB we can even make
     // queue of 5 frames, which is 9MB
-
 
     if (!hw_encoder_.send_to_queue(dirty_frame))
     {
@@ -273,4 +260,6 @@ private:
   // std::condition_variable tile_buffer_cv_;
 
   JpegHwEncoder hw_encoder_{tile_size_};
+
+  std::atomic<bool> initialized_{false};
 };

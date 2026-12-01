@@ -1,17 +1,24 @@
 #pragma once
 
-#include <functional>
 #include <any>
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <vector>
 
 #include "common.h"
 #include "consts.h"
 #include "edid.h"
+#include "hdmi_capture.h"
+#include "httpServer.h"
+#include "jpeg_encoder.h"
 #include "key_value.h"
 #include "tinyFsm.h"
 #include "wifi.h"
 
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 
@@ -39,18 +46,19 @@ public:
 
   void initSystems();
 
-  bool firstConfig();
+  bool is_first_config();
+  bool startFirstConfig();
 
-  // empty ssid = no saved creds
+  // empty ssid == no saved creds
   common::WiFiCreds loadSavedCreds();
-
   esp_err_t saveCredsToNVS(common::WiFiCreds creds);
+  esp_err_t setFirstConfigValue(int value);
 
   esp_err_t connectToWiFi(common::WiFiCreds creds);
-
   esp_err_t startAP();
-
   void wifiScanOnce();
+
+  esp_err_t startStreaming();
 
 private:
   Supervisor() = default;
@@ -60,14 +68,20 @@ private:
   Supervisor(const Supervisor &) = delete;
   Supervisor &operator=(const Supervisor &) = delete;
 
-  KeyValueStorage kvs;
-  Edid edid;
-  WiFi wifi;
+  KeyValueStorage kvs_;
+  Edid edid_;
+  WiFi wifi_;
+  HttpServer http_server_;
+  HdmiCapture hdmi_;
+  JpegEncoder encoder_;
 
+  std::vector<uint8_t> websock_buff_;
+  bool pipeline_started_ = false;
   common::WiFiCreds connected_sta_creds_;
 
   // queue for FSM events
-  QueueHandle_t event_queue_ = xQueueCreate(common::fsmEventQueueSize, sizeof(std::function<void()> *));
+  QueueHandle_t event_queue_ =
+      xQueueCreate(common::fsmEventQueueSize, sizeof(std::function<void()> *));
 };
 
 class SupervisorStates : public tinyfsm::Fsm<SupervisorStates>
@@ -129,6 +143,13 @@ protected:
     esp_err_t err;
   };
 
+  struct GOT_FIRST_CONFIG : tinyfsm::Event
+  {
+    common::WiFiCreds wifi;
+    std::string admin_user;
+    std::string admin_pass;
+  };
+
 public:
   // default reaction for unhandled events
   virtual void react(tinyfsm::Event const &)
@@ -149,6 +170,7 @@ public:
   DEFINE_DEFAULT_REACT(TIMEOUT)
 
   DEFINE_DEFAULT_REACT(STA_GOT_CREDENTIALS)
+  DEFINE_DEFAULT_REACT(GOT_FIRST_CONFIG)
 
   virtual void entry()
   {

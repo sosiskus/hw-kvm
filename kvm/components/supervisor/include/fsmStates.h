@@ -40,7 +40,7 @@ struct stInitial : SupervisorStates
   {
     su.initSystems();
 
-    if (su.firstConfig())
+    if (su.is_first_config())
     {
       dispatchs(FIRST_TIME_CONFIG);
     }
@@ -63,10 +63,41 @@ struct stInitial : SupervisorStates
 // creates main admin profule
 struct stFirstConfig : SupervisorStates
 {
+  void react(GOT_FIRST_CONFIG const &s) override
+  {
+    if (su.connectToWiFi(s.wifi) != ESP_OK)
+    {
+      // TODO: send error to web
+      return;
+    }
+
+    // TODO: save admin user/pass
+
+    if (su.saveCredsToNVS(s.wifi) != ESP_OK)
+    {
+      // TODO: send error to web
+      return;
+    }
+
+    // set first config status to done
+    if (su.setFirstConfigValue(0) != ESP_OK)
+    {
+      // TODO: send error to web
+      return;
+    }
+    
+    // TODO: send success to web
+    vTaskDelay(pdMS_TO_TICKS(2000)); // wait web to read
+    esp_restart();
+  }
+
   void entry() override
   {
-    // TODO: create main admin,
-    // clear the first config flag in NVS
+    if (!su.startFirstConfig())
+    {
+      // TODO: send error to web
+      return;
+    }
   }
 };
 
@@ -156,7 +187,7 @@ struct stRiseAPI : SupervisorStatesArg<bool>
     if (search_)
       transit<stWifiSearch>();
     else
-      printf("");
+      printf("TODO");
     // else jus waits for new creds via the web page, no scanning
   }
 

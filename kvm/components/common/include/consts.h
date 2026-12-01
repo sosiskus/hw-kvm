@@ -17,7 +17,7 @@ inline constexpr gpio_num_t edidSdaPin = GPIO_NUM_5;
 inline constexpr gpio_num_t edidSclPin = GPIO_NUM_6;
 
 // TFP401A control pins
-inline constexpr gpio_num_t tfpPowerDownPin = GPIO_NUM_2; // PD#: 1 = running
+inline constexpr gpio_num_t tfpPowerDownPin = GPIO_NUM_2;  // PD#: 1 = running
 inline constexpr gpio_num_t tfpLinkActivePin = GPIO_NUM_3; // SCDT: 1 = HDMI link active
 inline constexpr gpio_num_t hotPlugPin = GPIO_NUM_4;       // HPD to the PC
 
@@ -50,5 +50,11 @@ inline constexpr int apStartRetryIntervalMs = 1000;
 // pause between wifi scans
 inline constexpr int wifiSearchIntervalMs = 1000;
 inline constexpr int fsmEventQueueSize = 16;
+
+// websocket message: [u16 count][u16 1st tile index][u16 2nd tile index]...[u16 lasttile index][JPEG], little endian
+// if count == 0xFFFF it means full frame was received
+constexpr uint16_t wsFullFrameId = 0xFFFF;
+constexpr int tileSize = 16;
+constexpr int tilesTotal = (common::captureWidth / tileSize) * (common::captureHeight / tileSize);
 
 } // namespace common

@@ -10,6 +10,8 @@
 #include <string>
 #include <utility>
 
+#include "common.h"
+
 class HttpServer
 {
 public:
@@ -18,7 +20,49 @@ public:
 
   // starts the web server
   // returned httpd_handle_t can be ignored
-  httpd_handle_t start_server();
+  httpd_handle_t start_server(bool is_first_config = false)
+  {
+    if (server_)
+      return server_;
+
+    httpd_handle_t server = nullptr;
+    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+    config.stack_size = 4096 * 8;
+    config.lru_purge_enable = true;
+    config.max_uri_handlers = 32;
+
+    // Start the httpd server
+    ESP_LOGI("HttpServer::start_server", "Starting server on port: '%d'", config.server_port);
+    if (httpd_start(&server, &config) != ESP_OK)
+    {
+      ESP_LOGE("HttpServer::start_server", "Error starting server!");
+      return nullptr;
+    }
+
+    server_ = server;
+    if (is_first_config)
+    {
+      return start_first_config_server();
+    }
+    return start_main_server();
+  }
+  bool stop_server()
+  {
+    if (!server_)
+      return true;
+
+    auto err = httpd_stop(server_);
+    if (err != ESP_OK)
+    {
+      ESP_LOGE("HttpServer::stop_server", "Error stopping server: %s", esp_err_to_name(err));
+      return false;
+    }
+
+    websocket_client_fds_.clear();
+
+    server_ = nullptr;
+    return true;
+  }
 
   bool has_clients()
   {
@@ -42,6 +86,14 @@ public:
       fd = *websocket_client_fds_.begin();
     }
 
+    // check if client is still connected
+    if (httpd_ws_get_fd_info(server_, fd) != HTTPD_WS_CLIENT_WEBSOCKET)
+    {
+      std::lock_guard lock(clients_mutex_);
+      websocket_client_fds_.erase(fd);
+      return;
+    }
+
     auto err = httpd_ws_send_frame_async(server_, fd, &ws_pkt);
     if (err != ESP_OK)
     {
@@ -59,24 +111,43 @@ public:
     return new_client_.exchange(false);
   }
 
+  void set_first_config_post_callback(
+      std::function<void(common::WiFiCreds, std::string, std::string)> on_pos)
+  {
+    post_config_callback_ = std::move(on_pos);
+  }
+
+private:
+  static const std::string_view mainPageLanding;
+  static const std::string_view firstConfigPage;
+  static constexpr unsigned int queryMaxLength = 512;
+
   static HttpServer &getInstance()
   {
     static HttpServer instance;
     return instance;
   }
 
-private:
-  static const std::string_view mainPageLanding;
+  httpd_handle_t start_main_server();
+  httpd_handle_t start_first_config_server();
+
+  void decodeUri(char *decoded, const char *encoded, size_t len);
+
 
   // vars to manage websocket clients
   std::mutex clients_mutex_;
   std::set<int> websocket_client_fds_;
   std::atomic<bool> new_client_{false};
   httpd_handle_t server_ = nullptr;
+  std::function<void(common::WiFiCreds, std::string, std::string)> post_config_callback_;
 
   // HTTP GET handlers
   static esp_err_t main_page_get_handler(httpd_req_t *req);
   static esp_err_t video_websocket_handler(httpd_req_t *req);
+  static esp_err_t first_config_handler(httpd_req_t *req);
+
+  // HTTP POST handlers
+  static esp_err_t first_config_post_handler(httpd_req_t *req);
 
   // websocket callbacks
   static esp_err_t video_websocket_connected(httpd_req_t *req);
@@ -85,7 +156,7 @@ private:
       .uri = "/ws",
       .method = HTTP_GET,
       .handler = video_websocket_handler,
-      .user_ctx = nullptr,
+      .user_ctx = this,
       .is_websocket = true,
       .ws_post_handshake_cb = video_websocket_connected,
   };
@@ -94,6 +165,20 @@ private:
       .uri = "/",
       .method = HTTP_GET,
       .handler = main_page_get_handler,
-      .user_ctx = nullptr,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t first_config_page = {
+      .uri = "/",
+      .method = HTTP_GET,
+      .handler = first_config_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t first_config_post = {
+      .uri = "/first-config",
+      .method = HTTP_GET,
+      .handler = first_config_post_handler,
+      .user_ctx = this,
   };
 };

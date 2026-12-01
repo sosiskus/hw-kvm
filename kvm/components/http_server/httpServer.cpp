@@ -1,10 +1,21 @@
 #include "httpServer.h"
+#include "common.h"
 
 #include <cstdlib>
 #include <cstring>
 #include <sys/param.h>
 
 #include "esp_http_client.h"
+
+#define REGISTER_URI_HANDLER(uri)                                                                  \
+  if (httpd_register_uri_handler(server_, &uri) != ESP_OK)                                         \
+  {                                                                                                \
+    ESP_LOGE("HttpServer::start_server", "Error registering URI handler: %s", #uri);               \
+    httpd_stop(server_);                                                                           \
+    return nullptr;                                                                                \
+  }
+
+constexpr std::string_view HttpServer::firstConfigPage = R"V0G0N(TEST)V0G0N";
 
 constexpr std::string_view HttpServer::mainPageLanding = R"V0G0N(<!DOCTYPE html>
 <html>
@@ -122,43 +133,63 @@ constexpr std::string_view HttpServer::mainPageLanding = R"V0G0N(<!DOCTYPE html>
 </html>
 )V0G0N";
 
-httpd_handle_t HttpServer::start_server()
+void HttpServer::decodeUri(char *decoded, const char *encoded, size_t len)
 {
-  if (server_)
-    return server_;
-
-  httpd_handle_t server = nullptr;
-  httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-  config.stack_size = 4096 * 8;
-  config.lru_purge_enable = true;
-  config.max_uri_handlers = 32;
-
-  // Start the httpd server
-  ESP_LOGI("HttpServer::start_server", "Starting server on port: '%d'", config.server_port);
-  if (httpd_start(&server, &config) != ESP_OK)
+  char a = 0;
+  char b = 0;
+  size_t i, j;
+  for (i = 0, j = 0; i < len; i++, j++)
   {
-    ESP_LOGE("HttpServer::start_server", "Error starting server!");
-    return nullptr;
+    if ((encoded[i] == '%') && (((a = encoded[i + 1])) && ((b = encoded[i + 2]))) &&
+        (isxdigit(a) && isxdigit(b)))
+    {
+      if (a >= 'a')
+        a -= 'a' - 'A';
+      if (a >= 'A')
+        a -= ('A' - 10);
+      else
+        a -= '0';
+      if (b >= 'a')
+        b -= 'a' - 'A';
+      if (b >= 'A')
+        b -= ('A' - 10);
+      else
+        b -= '0';
+      decoded[j] = (a << 4) | b;
+      i += 2;
+    }
+    else if (encoded[i] == '+')
+    {
+      decoded[j] = ' ';
+    }
+    else
+    {
+      decoded[j] = encoded[i];
+    }
   }
+  decoded[j] = '\0';
+}
 
+httpd_handle_t HttpServer::start_main_server()
+{
   // Set URI handlers
   ESP_LOGI("HttpServer::start_server", "Registering URI handlers");
-  if (httpd_register_uri_handler(server, &main_page) != ESP_OK)
-  {
-    ESP_LOGE("HttpServer::start_server", "Error registering URI handler");
-    httpd_stop(server);
-    return nullptr;
-  }
 
-  if (httpd_register_uri_handler(server, &video_websocket) != ESP_OK)
-  {
-    ESP_LOGE("HttpServer::start_server", "Error registering WebSocket URI handler");
-    httpd_stop(server);
-    return nullptr;
-  }
+  REGISTER_URI_HANDLER(main_page);
+  REGISTER_URI_HANDLER(video_websocket);
 
-  server_ = server;
-  return server;
+  return server_;
+}
+
+httpd_handle_t HttpServer::start_first_config_server()
+{
+  // Set URI handlers
+  ESP_LOGI("HttpServer::start_server", "Registering URI handlers");
+
+  REGISTER_URI_HANDLER(first_config_post);
+  REGISTER_URI_HANDLER(first_config_page);
+
+  return server_;
 }
 
 esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
@@ -172,9 +203,73 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
   return ESP_OK;
 }
 
+esp_err_t HttpServer::first_config_handler(httpd_req_t *req)
+{
+  if (httpd_resp_send(req, firstConfigPage.data(), HTTPD_RESP_USE_STRLEN) != ESP_OK)
+  {
+    ESP_LOGE("HttpServer::first_config_handler", "Error sending first config page");
+    return ESP_FAIL;
+  }
+
+  return ESP_OK;
+}
+
+esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
+{
+  const char *TAG = "HttpServer::first_config_post_handler";
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  std::string admin_user, admin_pass;
+  common::WiFiCreds wifi;
+
+  const auto buf_len = httpd_req_get_url_query_len(req) + 1;
+  if (buf_len > 1)
+  {
+    auto buf = new char[buf_len];
+
+    // http://localhost:4000/first-config?wifi-name=MyWiFi&wifi-pass=MyPass&admin-user=admin&admin-pass=adminpass
+    if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK)
+    {
+      ESP_LOGI(TAG, "Found URL query => %s", buf);
+      char param[queryMaxLength], dec_param[queryMaxLength] = {0};
+
+      // get value of expected key from query string
+      if (httpd_query_key_value(buf, "wifi-name", param, sizeof(param)) == ESP_OK)
+      {
+        httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+        wifi.ssid = dec_param;
+      }
+      if (httpd_query_key_value(buf, "wifi-pass", param, sizeof(param)) == ESP_OK)
+      {
+        httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+        wifi.pass = dec_param;
+      }
+      if (httpd_query_key_value(buf, "admin-user", param, sizeof(param)) == ESP_OK)
+      {
+        httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+        admin_user = dec_param;
+      }
+      if (httpd_query_key_value(buf, "admin-pass", param, sizeof(param)) == ESP_OK)
+      {
+        httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+        admin_pass = dec_param;
+      }
+    }
+    delete[] buf;
+  }
+
+  // justo send 202
+  httpd_resp_send(req, nullptr, 0);
+
+  if (httpServ->post_config_callback_)
+    httpServ->post_config_callback_(wifi, admin_user, admin_pass);
+
+  return ESP_OK;
+}
+
 esp_err_t HttpServer::video_websocket_connected(httpd_req_t *req)
 {
-  auto &self = HttpServer::getInstance();
+  auto &self = *static_cast<HttpServer *>(req->user_ctx);
   const int fd = httpd_req_to_sockfd(req);
   {
     std::lock_guard lock(self.clients_mutex_);
@@ -188,5 +283,6 @@ esp_err_t HttpServer::video_websocket_connected(httpd_req_t *req)
 
 esp_err_t HttpServer::video_websocket_handler(httpd_req_t *req)
 {
- return ESP_OK; // we don't expect any messages from the client
+  // we dont expect any messages from the client
+  return ESP_OK;
 }
