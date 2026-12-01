@@ -8,6 +8,7 @@
 // created. This trait forward declares state and argument type
 struct stInitial;
 struct stFirstConfig;
+struct stWifiLost;
 struct stWiFiConnectI;
 using stWiFiConnect = tinyfsm::state_type_trait<stWiFiConnectI, common::WiFiCreds>;
 struct stRiseAPI;
@@ -58,17 +59,52 @@ struct stInitial : SupervisorStates
   }
 };
 
-// first boot: AP + web page to enter WiFi creds
+// FOR FIRST CONFIG ONLY
+// creates main admin profule
 struct stFirstConfig : SupervisorStates
 {
-  void react(STA_GOT_CREDENTIALS const &s) override
+  void entry() override
+  {
+    // TODO: create main admin,
+    // clear the first config flag in NVS
+  }
+};
+
+// STA lost, turn AP up and scan for the saved net
+struct stWifiLost : SupervisorStates
+{
+  // saved net is back
+  void react(STA_FOUND const &s) override
   {
     transit<stWiFiConnect>(s.creds);
   }
 
+  // saved net not found , wait and retry
+  void react(STA_NOT_FOUND const &s) override
+  {
+    vTaskDelay(pdMS_TO_TICKS(common::wifiSearchIntervalMs));
+    su.wifiScanOnce();
+  }
+
+  // AP did not start, try again
+  void react(FAIL const &s) override
+  {
+    ESP_LOGE("stWifiLost", "AP start failed: %s, retrying", esp_err_to_name(s.err));
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    transit<stWifiLost>();
+  }
+
   void entry() override
   {
-    // TODO: start AP and web server
+    ESP_LOGI("stWifiLost", "STA lost, starting AP and scanning for saved net");
+    auto err = su.startAP();
+    if (err != ESP_OK)
+    {
+      dispatchs(FAIL, .err = err);
+      return;
+    }
+
+    su.wifiScanOnce();
   }
 };
 
@@ -77,14 +113,16 @@ struct stWiFiConnectI : SupervisorStatesArg<common::WiFiCreds>
 {
   void react(SUCCESS const &s) override
   {
-    auto creds = std::any_cast<common::WiFiCreds>(s.arg);
-    
-    // save creds to NVS
-    auto err = su.saveCredsToNVS(creds);
-    if (err != ESP_OK)
+    auto *creds = std::any_cast<common::WiFiCreds>(&s.arg);
+    if (creds)
     {
-        ESP_LOGE("SupervisorStates", "Failed to save WiFi credentials to NVS:%s", esp_err_to_name(err));
+      // save creds to NVS
+      auto err = su.saveCredsToNVS(*creds);
+      if (err != ESP_OK)
+        ESP_LOGE(
+            "SupervisorStates", "Failed to save WiFi credentials to NVS:%s", esp_err_to_name(err));
     }
+
     transit<stStreaming>();
   }
 
@@ -117,9 +155,17 @@ struct stRiseAPI : SupervisorStatesArg<bool>
   {
     if (search_)
       transit<stWifiSearch>();
+    else
+      printf("");
+    // else jus waits for new creds via the web page, no scanning
+  }
 
-    //FIXME: wait for creds from the AP page
-    // idk how to impl this
+  // AP did not start, try again
+  void react(FAIL const &s) override
+  {
+    ESP_LOGE("stRiseAP", "AP start failed: %s, retrying", esp_err_to_name(s.err));
+    vTaskDelay(pdMS_TO_TICKS(common::apStartRetryIntervalMs));
+    transit<stRiseAP>(search_);
   }
 
   // new creds via the AP page
@@ -143,7 +189,7 @@ private:
   bool search_ = true;
 };
 
-// scan for the saved SSID periodically, AP stays up
+// scan for the saved net periodically, AP stays up
 struct stWifiSearch : SupervisorStates
 {
   void react(STA_FOUND const &s) override
@@ -170,17 +216,19 @@ struct stWifiSearch : SupervisorStates
   }
 };
 
-// STA only (AP off), HTTP server up, capture runs while a viewer is connected
+//  only in sta mode
+// performc all hdmi capture pipeline
 struct stStreaming : SupervisorStates
 {
   void react(STA_DISCONNECTED const &s) override
   {
-    transit<stRiseAP>(true);
+    transit<stWifiLost>();
   }
 
   void entry() override
   {
-
-    // TODO: start streaming
+    auto err = su.startStreaming();
+    if (err != ESP_OK)
+      ESP_LOGE("stStreaming", "Streaming start failed: %s", esp_err_to_name(err));
   }
 };

@@ -45,8 +45,10 @@ inline constexpr std::string_view nvsFirstConfigFlag = "first_config";
 // default AP credentials
 inline constexpr std::string_view defaultApSsid = "KVM-AP";
 inline constexpr std::string_view defaultApPass = "12345678";
+inline constexpr int apStartRetryIntervalMs = 1000;
 
 // pause between wifi scans
 inline constexpr int wifiSearchIntervalMs = 1000;
 inline constexpr int fsmEventQueueSize = 16;
+
 } // namespace common
