@@ -78,6 +78,7 @@ struct stWiFiConnectI : SupervisorStatesArg<common::WiFiCreds>
   void react(SUCCESS const &s) override
   {
     auto creds = std::any_cast<common::WiFiCreds>(s.arg);
+    
     // save creds to NVS
     auto err = su.saveCredsToNVS(creds);
     if (err != ESP_OK)
