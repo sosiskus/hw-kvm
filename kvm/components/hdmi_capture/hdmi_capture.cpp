@@ -215,8 +215,16 @@ IRAM_ATTR void HdmiCapture::on_hdmi_link_change(void *arg)
   if (!capture->started_)
     return;
 
-  common::Frame *frame = nullptr;
-  xQueueSendFromISR(capture->frame_queue_, &frame, nullptr);
+  BaseType_t woken = pdFALSE;
+
+  // queue holds 1 item: drop a waiting frame so the marker fits
+  common::Frame *stale = nullptr;
+  if (xQueueReceiveFromISR(capture->frame_queue_, &stale, &woken) == pdTRUE && stale)
+    stale->unlock();
+
+  common::Frame *marker = nullptr;
+  xQueueSendFromISR(capture->frame_queue_, &marker, &woken);
+  portYIELD_FROM_ISR(woken);
 }
 
 IRAM_ATTR bool
@@ -235,8 +243,17 @@ HdmiCapture::on_frame_end(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t *trans, vo
   // unlock the previous frame
   // if it is not consumed yet
   common::Frame *stale = nullptr;
-  if (xQueueReceiveFromISR(capture->frame_queue_, &stale, &task_woken) == pdTRUE && stale)
+  if (xQueueReceiveFromISR(capture->frame_queue_, &stale, &task_woken) == pdTRUE)
+  {
+    if (stale == nullptr)
+    {
+      // link change marker has priority, the new frame is dropped
+      xQueueSendFromISR(capture->frame_queue_, &stale, &task_woken);
+      frame->unlock();
+      return task_woken == pdTRUE;
+    }
     stale->unlock();
+  }
 
   if (xQueueSendFromISR(capture->frame_queue_, &frame, &task_woken) != pdTRUE)
   {
