@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KVM</title>
+    <link rel="stylesheet" href="https://unpkg.com/mvp.css">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        canvas {
+            background: #202020;
+        }
+
+        nav {
+            margin-bottom: 0;
+        }
+
+        header {
+            padding-bottom: 0;
+        }
+
+        main {
+            padding-top: 0;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <nav>
+            <h1>KVM</h1>
+            <span id="status">Connecting...</span>
+            <ul>
+                <li> <button id="logout-button">Logout</button>
+                </li>
+                <li> <button id="settings-button">Settings</button>
+                    <ul>
+                        <li> <button onclick="document.getElementById('name-dialog').showModal()">Change Name</button>
+                        </li>
+                        <li> <button onclick="document.getElementById('wifi-dialog').showModal()">Change WiFi</button>
+                        </li>
+                    </ul>
+                </li>
+                <li> <button id="settings-button">Change KVM</button>
+                    <ul>
+                        <!-- POPULATED VIA JS -->
+                        <li> <button>KVM1</button>
+                        </li>
+                        <li> <button>KVM2</button>
+                        </li>
+                    </ul>
+                </li>
+                <li> <button id="settings-button">Power</button>
+                    <ul>
+                        <!-- POPULATED VIA JS -->
+                        <li> <button>Restart</button>
+                        </li>
+                        <li> <button>Power Off</button>
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+        </nav>
+    </header>
+    <dialog id="wifi-dialog">
+        <form method="post" action="/change-wifi">
+            <h2>Change WiFi</h2>
+            <label>Network name<input name="wifi-name" required maxlength="32"></label>
+            <label>Password<input name="wifi-pass" type="password" minlength="8" maxlength="63"></label>
+            <button type="submit">Save</button>
+            <button type="button" onclick="this.closest('dialog').close()">Cancel</button>
+        </form>
+    </dialog>
+
+    <dialog id="name-dialog">
+        <form method="post" action="/change-name">
+            <h2>Change Name</h2>
+            <label>Name<input name="name" required maxlength="32"></label>
+            <button type="submit">Save</button>
+            <button type="button" onclick="this.closest('dialog').close()">Cancel</button>
+        </form>
+    </dialog>
+
+    <main>
+        <section>
+            <canvas id="screen" width="1280" height="720"></canvas>
+        </section>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
