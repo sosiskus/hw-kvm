@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KVM</title>
     <link rel="stylesheet" href="https://unpkg.com/mvp.css">
-    <link rel="stylesheet" href="style.css">
     <style>
         canvas {
             background: #202020;
@@ -23,16 +22,52 @@
         main {
             padding-top: 0;
         }
+
+        .led {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: var(--border-radius);
+            color: #fff;
+            font-weight: bold;
+        }
+
+        .green {
+            background: #2e9e44;
+        }
+
+        .yellow {
+            background: #d4a300;
+        }
+
+        .red {
+            background: #c62828;
+        }
     </style>
 </head>
 
 <body>
     <header>
         <nav>
-            <h1>KVM</h1>
+            <h1 id="kvm-name">KVM</h1>
             <span id="status">Connecting...</span>
             <ul>
-                <li> <button id="logout-button">Logout</button>
+                <li> <button id="power-menu-button">Power</button>
+                    <ul>
+                        <!-- POPULATED VIA JS -->
+                        <li> <button>Restart</button>
+                        </li>
+                        <li> <button>Power Off</button>
+                        </li>
+                    </ul>
+                </li>
+                <li> <button id="change-kvm-button">Change KVM</button>
+                    <ul>
+                        <!-- POPULATED VIA JS -->
+                        <li> <button>KVM1</button>
+                        </li>
+                        <li> <button>KVM2</button>
+                        </li>
+                    </ul>
                 </li>
                 <li> <button id="settings-button">Settings</button>
                     <ul>
@@ -42,23 +77,7 @@
                         </li>
                     </ul>
                 </li>
-                <li> <button id="settings-button">Change KVM</button>
-                    <ul>
-                        <!-- POPULATED VIA JS -->
-                        <li> <button>KVM1</button>
-                        </li>
-                        <li> <button>KVM2</button>
-                        </li>
-                    </ul>
-                </li>
-                <li> <button id="settings-button">Power</button>
-                    <ul>
-                        <!-- POPULATED VIA JS -->
-                        <li> <button>Restart</button>
-                        </li>
-                        <li> <button>Power Off</button>
-                        </li>
-                    </ul>
+                <li> <button id="logout-button">Logout</button>
                 </li>
             </ul>
         </nav>
@@ -86,6 +105,10 @@
         <section>
             <canvas id="screen" width="1280" height="720"></canvas>
         </section>
+        <p>
+            <span id="power-led" class="led red">Power: Off</span>
+            <span id="hdd-led" class="led red">HDD: Idle</span>
+        </p>
     </main>
 
     <script src="script.js"></script>
