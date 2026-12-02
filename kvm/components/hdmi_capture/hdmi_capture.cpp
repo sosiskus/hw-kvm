@@ -217,7 +217,7 @@ IRAM_ATTR void HdmiCapture::on_hdmi_link_change(void *arg)
 
   BaseType_t woken = pdFALSE;
 
-  // queue holds 1 item: drop a waiting frame so the marker fits
+  // drop frame so marker fits
   common::Frame *stale = nullptr;
   if (xQueueReceiveFromISR(capture->frame_queue_, &stale, &woken) == pdTRUE && stale)
     stale->unlock();
