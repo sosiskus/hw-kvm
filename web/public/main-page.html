@@ -9,6 +9,10 @@
     <style>
         canvas {
             background: #202020;
+            width: 100%;
+            height: auto;
+            max-height: calc(100vh - 14rem);
+            object-fit: contain;
         }
 
         nav {
@@ -16,11 +20,14 @@
         }
 
         header {
+            padding-top: 0;
             padding-bottom: 0;
+            max-width: none;
         }
 
         main {
             padding-top: 0;
+            max-width: none;
         }
 
         .led {

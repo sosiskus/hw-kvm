@@ -118,8 +118,10 @@ public:
   }
 
 private:
-  static const std::string_view mainPageLanding;
-  static const std::string_view firstConfigPage;
+  static const std::string_view main_page;
+  static const std::string_view first_config_page;
+  static const std::string_view login_page;
+
   static constexpr unsigned int queryMaxLength = 512;
 
   static HttpServer &getInstance()
@@ -145,6 +147,7 @@ private:
   static esp_err_t main_page_get_handler(httpd_req_t *req);
   static esp_err_t video_websocket_handler(httpd_req_t *req);
   static esp_err_t first_config_handler(httpd_req_t *req);
+  static esp_err_t login_page_handler(httpd_req_t *req);
 
   // HTTP POST handlers
   static esp_err_t first_config_post_handler(httpd_req_t *req);
@@ -152,7 +155,7 @@ private:
   // websocket callbacks
   static esp_err_t video_websocket_connected(httpd_req_t *req);
 
-  httpd_uri_t video_websocket = {
+  httpd_uri_t video_websocket_ = {
       .uri = "/ws",
       .method = HTTP_GET,
       .handler = video_websocket_handler,
@@ -161,14 +164,21 @@ private:
       .ws_post_handshake_cb = video_websocket_connected,
   };
 
-  httpd_uri_t main_page = {
+  httpd_uri_t main_page_ = {
       .uri = "/",
       .method = HTTP_GET,
       .handler = main_page_get_handler,
       .user_ctx = this,
   };
 
-  httpd_uri_t first_config_page = {
+  httpd_uri_t login_page_ = {
+      .uri = "/login",
+      .method = HTTP_GET,
+      .handler = login_page_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t first_config_page_ = {
       .uri = "/",
       .method = HTTP_GET,
       .handler = first_config_handler,

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KVM</title>
+    <link rel="stylesheet" href="https://unpkg.com/mvp.css">
+</head>
+
+<body>
+    <main>
+        <section>
+            <form method="post" action="/first-config">
+                <h2>KVM first configuration</h2>
+
+                <h3>Wi-Fi network</h3>
+                <label>Network name (SSID)
+                    <input name="wifi-name" required maxlength="32">
+                </label>
+                <label>Password (empty for an open network)
+                    <input name="wifi-pass" type="password" minlength="8" maxlength="63">
+                </label>
+
+                <h3>Administrator account</h3>
+                <label>Username (3-32: letters, digits, "_", "-")
+                    <input name="admin-user" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+">
+                </label>
+                <label>Password (8-64, cannot be changed later)
+                    <input name="admin-pass" type="password" required minlength="8" maxlength="64">
+                </label>
+                <label>Repeat password
+                    <input name="admin-pass2" type="password" required minlength="8" maxlength="64">
+                </label>
+
+                <button type="submit">Save and connect</button>
+            </form>
+        </section>
+    </main>
+</body>
+
+</html>
