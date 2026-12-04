@@ -1,0 +1,117 @@
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <string>
+
+#include "esp_random.h"
+#include "esp_timer.h"
+
+// must be singleton FROM ITS CORE
+class ViewController
+{
+public:
+  // delete copy and move constructors and assign operators
+  ViewController(ViewController &other) = delete;
+  void operator=(const ViewController &) = delete;
+
+  enum class Role : uint8_t
+  {
+    NONE = 0,
+    ADMIN = 1,
+    USER = 2,
+  };
+
+  struct Session
+  {
+    Role role;
+    int64_t expires_at_us;
+  };
+
+  static ViewController &get()
+  {
+    static ViewController instance;
+    return instance;
+  }
+
+  std::string createSession(Role role)
+  {
+    clearExpiredSessions();
+
+    unsigned int rnd[4];
+    esp_fill_random(rnd, sizeof(rnd));
+
+    char token[33];
+    snprintf(token, sizeof(token), "%08x%08x%08x%08x", rnd[0], rnd[1], rnd[2], rnd[3]);
+
+    std::lock_guard lock(session_mutex_);
+    sessions_[token] = {role, esp_timer_get_time() + sessionTimeoutUs};
+
+    return token;
+  }
+
+  void feedSession(const std::string &token)
+  {
+    std::lock_guard lock(session_mutex_);
+    auto it = sessions_.find(token);
+    if (it != sessions_.end())
+      it->second.expires_at_us = esp_timer_get_time() + sessionTimeoutUs;
+  }
+
+  void clearExpiredSessions()
+  {
+    std::lock_guard lock(session_mutex_);
+    auto now = esp_timer_get_time();
+    for (auto it = sessions_.begin(); it != sessions_.end();)
+    {
+      if (it->second.expires_at_us < now)
+        it = sessions_.erase(it);
+      else
+        it++;
+    }
+  }
+
+  // save account creds to NVS
+  bool storeAccount(const std::string &username, const std::string &password, Role role);
+  // returns the stored role if the login is correct, otherwise Role::NONE
+  Role checkLogin(const std::string &username, const std::string &password);
+
+  Role getRole(const std::string &token)
+  {
+    std::lock_guard lock(session_mutex_);
+    auto it = sessions_.find(token);
+    if (it == sessions_.end())
+      return Role::NONE;
+
+    if (esp_timer_get_time() > it->second.expires_at_us)
+    {
+      sessions_.erase(it);
+      return Role::NONE;
+    }
+
+    return it->second.role;
+  }
+
+  // guard role, if not allowed, call on_unallowed callback
+  bool roleGuard(const std::string &token, Role role, std::function<void()> on_unallowed)
+  {
+    if (getRole(token) != role)
+    {
+      on_unallowed();
+      return false;
+    }
+
+    feedSession(token);
+    return true;
+  }
+
+private:
+  static constexpr int64_t sessionTimeoutUs = 15LL * 60 * 1000000; // 15 min of inactivity
+
+  ViewController() = default;
+  ~ViewController() = default;
+
+  std::mutex session_mutex_;
+  std::map<std::string, Session> sessions_;
+};
