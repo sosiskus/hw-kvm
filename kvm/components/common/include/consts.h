@@ -54,7 +54,7 @@ inline constexpr int apStartRetryIntervalMs = 1000;
 inline constexpr int wifiSearchIntervalMs = 1000;
 inline constexpr int fsmEventQueueSize = 16;
 
-// web serber 
+// web serber
 inline constexpr int maxUriHandlers = 32;
 static inline constexpr int stackSize = 4096 * 8;
 inline constexpr int queryMaxLength = 512;
@@ -77,6 +77,7 @@ inline constexpr std::string_view uriLogin = "/login";
 inline constexpr std::string_view uriVideoWs = "/ws";
 inline constexpr std::string_view uriMain = "/";
 inline constexpr std::string_view uriConnect = "/connect";
+inline constexpr std::string_view uriConnectStatus = "/connect-status";
 
 // web errors
 inline constexpr std::string_view errInvalidCreds = "invalid";
@@ -85,11 +86,17 @@ inline constexpr std::string_view errEmpty = "empty";
 inline constexpr std::string_view errMismatch = "mismatch";
 inline constexpr std::string_view errUnknown = "unknown";
 inline constexpr std::string_view errStoreFailed = "store_failed";
+inline constexpr std::string_view errWiFiConnect = "wifi_connect_failed";
 
-// websocket message: [u16 count][u16 1st tile index][u16 2nd tile index]...[u16 lasttile index][JPEG], little endian
-// if count == 0xFFFF it means full frame was received
+// web status
+inline constexpr std::string_view statusPending = "pending";
+inline constexpr std::string_view statusSuccess = "success";
+
+// websocket message: [u16 count][u16 1st tile index][u16 2nd tile index]...[u16 lasttile
+// index][JPEG], little endian if count == 0xFFFF it means full frame was received
 inline constexpr uint16_t wsFullFrameId = 0xFFFF;
 inline constexpr int tileSize = 16;
-inline constexpr int tilesTotal = (common::captureWidth / tileSize) * (common::captureHeight / tileSize);
+inline constexpr int tilesTotal =
+    (common::captureWidth / tileSize) * (common::captureHeight / tileSize);
 
 } // namespace common

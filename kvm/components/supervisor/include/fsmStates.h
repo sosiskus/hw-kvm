@@ -67,26 +67,33 @@ struct stFirstConfig : SupervisorStates
   {
     if (su.connectToWiFi(s.wifi) != ESP_OK)
     {
-      // TODO: send error to web
+      su.getHttpServer().set_connect_status(common::errWiFiConnect);
       return;
     }
 
-    // TODO: save admin user/pass
+    // save admin user/pass to NVS
+    if (!ViewController::get().storeAccount(
+            s.admin_user, s.admin_pass, ViewController::Role::ADMIN))
+    {
+      su.getHttpServer().set_connect_status(common::errStoreFailed);
+      return;
+    }
 
     if (su.saveCredsToNVS(s.wifi) != ESP_OK)
     {
-      // TODO: send error to web
+      su.getHttpServer().set_connect_status(common::errStoreFailed);
       return;
     }
 
     // set first config status to done
     if (su.setFirstConfigValue(0) != ESP_OK)
     {
-      // TODO: send error to web
+      su.getHttpServer().set_connect_status(common::errStoreFailed);
       return;
     }
-    
-    // TODO: send success to web
+
+    su.getHttpServer().set_connect_status(common::statusSuccess);
+
     vTaskDelay(pdMS_TO_TICKS(2000)); // wait web to read
     esp_restart();
   }

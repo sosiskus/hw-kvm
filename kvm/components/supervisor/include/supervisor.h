@@ -65,6 +65,11 @@ public:
     return kvs_;
   }
 
+  HttpServer &getHttpServer()
+  {
+    return http_server_;
+  }
+
 private:
   Supervisor() = default;
   ~Supervisor() = default;

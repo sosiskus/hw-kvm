@@ -73,6 +73,7 @@ httpd_handle_t HttpServer::start_first_config_server()
   REGISTER_URI_HANDLER(first_config_post_);
   REGISTER_URI_HANDLER(first_config_page_);
   REGISTER_URI_HANDLER(connect_page_);
+  REGISTER_URI_HANDLER(connect_status_);
 
   return server_;
 }
@@ -120,9 +121,15 @@ esp_err_t HttpServer::first_config_handler(httpd_req_t *req)
 
 esp_err_t HttpServer::connect_page_handler(httpd_req_t *req)
 {
-  // TODO: Add connect page
+  return httpd_resp_send(req, connect_page.data(), HTTPD_RESP_USE_STRLEN);
+}
+
+// "pending", "success" or an error code
+esp_err_t HttpServer::connect_status_handler(httpd_req_t *req)
+{
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
   httpd_resp_set_type(req, "text/plain");
-  return httpd_resp_sendstr(req, "net connect in progess");
+  return httpd_resp_sendstr(req, httpServ->connect_result_.load().data());
 }
 
 esp_err_t HttpServer::login_page_handler(httpd_req_t *req)
@@ -247,10 +254,11 @@ esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
   if (httpServ->setToken(req, ViewController::Role::ADMIN) != ESP_OK)
     return ESP_FAIL;
 
+  httpServ->set_connect_status(common::statusPending);
   if (httpServ->post_config_callback_)
     httpServ->post_config_callback_(wifi, admin_user, admin_pass);
 
-  // TODO: add /connect page
+  // the /connect page polls /connect-status for the result
   return httpServ->redirect(req, common::uriConnect.data());
 }
 

@@ -119,10 +119,16 @@ public:
     post_config_callback_ = std::move(on_pos);
   }
 
+  void set_connect_status(const std::string_view &status)
+  {
+    connect_result_ = status;
+  }
+
 private:
   static const std::string_view main_page;
   static const std::string_view first_config_page;
   static const std::string_view login_page;
+  static const std::string_view connect_page;
 
   static HttpServer &getInstance()
   {
@@ -142,6 +148,7 @@ private:
     httpd_resp_set_hdr(req, "Location", uri.c_str());
     return httpd_resp_send(req, nullptr, 0);
   }
+
   esp_err_t redirect_err(httpd_req_t *req, const std::string &uri, const std::string &err)
   {
     auto redirect_uri = uri + "?" + std::string(common::uriParamError) + "=" + err;
@@ -171,6 +178,7 @@ private:
   std::atomic<bool> new_client_{false};
   httpd_handle_t server_ = nullptr;
   std::string cookie_;
+  std::atomic<std::string_view> connect_result_{common::statusPending};
   std::function<void(common::WiFiCreds, std::string, std::string)> post_config_callback_;
 
   // HTTP GET handlers
@@ -179,6 +187,7 @@ private:
   static esp_err_t first_config_handler(httpd_req_t *req);
   static esp_err_t login_page_handler(httpd_req_t *req);
   static esp_err_t connect_page_handler(httpd_req_t *req);
+  static esp_err_t connect_status_handler(httpd_req_t *req);
 
   // HTTP POST handlers
   static esp_err_t first_config_post_handler(httpd_req_t *req);
@@ -221,6 +230,13 @@ private:
       .uri = common::uriConnect.data(),
       .method = HTTP_GET,
       .handler = connect_page_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t connect_status_ = {
+      .uri = common::uriConnectStatus.data(),
+      .method = HTTP_GET,
+      .handler = connect_status_handler,
       .user_ctx = this,
   };
 
