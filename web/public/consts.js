@@ -1,0 +1,62 @@
+// same consts as in common in c++
+// web server
+const MAX_URI_HANDLERS = 32;
+const STACK_SIZE = 4096 * 8;
+const QUERY_MAX_LENGTH = 512;
+const SID_COOKIE_NAME = "sid";
+const SID_COOKIE_PATH = "/";
+
+// web URI params
+const URI_PARAM_ERROR = "error";
+const URI_POST_USERNAME = "username";
+const URI_POST_PASSWORD = "password";
+const URI_POST_WIFI_NAME = "wifi-name";
+const URI_POST_WIFI_PASS = "wifi-pass";
+const URI_POST_ADMIN_USER = "admin-user";
+const URI_POST_ADMIN_PASS = "admin-pass";
+const URI_POST_ADMIN_PASS2 = "admin-pass2";
+
+// web URI
+const URI_FIRST_CONFIG = "/first-config";
+const URI_LOGIN = "/login";
+const URI_VIDEO_WS = "/ws";
+const URI_MAIN = "/";
+const URI_CONNECT = "/connect";
+
+// web errors
+const ERR_INVALID_CREDS = "invalid";
+const ERR_UNALLOWED = "unallowed";
+const ERR_EMPTY = "empty";
+const ERR_MISMATCH = "mismatch";
+const ERR_UNKNOWN = "unknown";
+const ERR_STORE_FAILED = "store_failed";
+
+const CAPTURE_WIDTH = 1280;
+const CAPTURE_HEIGHT = 720;
+
+// websocket
+const WS_FULL_FRAME_ID = 0xFFFF;
+const TILE_SIZE = 16;
+const TILES_TOTAL = (CAPTURE_WIDTH / TILE_SIZE) * (CAPTURE_HEIGHT / TILE_SIZE);
+
+// NEW consts
+const ERROR_MESSAGES = {
+    [ERR_INVALID_CREDS]: 'Invalid username or password.',
+    [ERR_EMPTY]: 'Please fill in all required fields.',
+    [ERR_MISMATCH]: 'Passwords do not match.',
+    [ERR_STORE_FAILED]: 'Failed to save account.'
+};
+
+
+
+function showErrorMessage(errorElementId) {
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get(URI_PARAM_ERROR);
+
+    const errorElement = document.getElementById(errorElementId);
+
+    if (error && ERROR_MESSAGES[error]) {
+        errorElement.textContent = ERROR_MESSAGES[error];
+        errorElement.hidden = false;
+    }
+}

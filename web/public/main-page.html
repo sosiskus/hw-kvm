@@ -49,6 +49,9 @@
         .red {
             background: #c62828;
         }
+        #error-message {
+            color: #b42318;
+        }
     </style>
 </head>
 
@@ -56,6 +59,7 @@
     <header>
         <nav>
             <h1 id="kvm-name">KVM</h1>
+            <aside id="error-message" role="alert" hidden></aside>
             <span id="status">Connecting...</span>
             <ul>
                 <li> <button id="power-menu-button">Power</button>
@@ -118,7 +122,10 @@
         </p>
     </main>
 
-    <script src="script.js"></script>
+    <script src="consts.js"></script>
+    <script>
+        showErrorMessage('error-message');
+    </script>
 </body>
 
 </html>

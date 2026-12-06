@@ -7,6 +7,11 @@
     <title>KVM</title>
     <link rel="stylesheet" href="https://unpkg.com/mvp.css">
 </head>
+<style>
+    #error-message {
+        color: #b42318;
+    }
+</style>
 
 <body>
     <main>
@@ -33,10 +38,16 @@
                     <input name="admin-pass2" type="password" required minlength="8" maxlength="64">
                 </label>
 
+                <aside id="error-message" role="alert" hidden></aside>
+
                 <button type="submit">Save and connect</button>
             </form>
         </section>
     </main>
+    <script src="consts.js"></script>
+    <script>
+        showErrorMessage('error-message');
+    </script>
 </body>
 
 </html>

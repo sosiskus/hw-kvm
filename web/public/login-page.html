@@ -6,6 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KVM</title>
     <link rel="stylesheet" href="https://unpkg.com/mvp.css">
+    <style>
+        #error-message {
+            color: #b42318;
+        }
+    </style>
 </head>
 
 <body>
@@ -15,10 +20,16 @@
                 <h2>Login</h2>
                 <label>Username<input name="username" required></label>
                 <label>Password<input name="password" type="password" required></label>
+                <aside id="error-message" role="alert" hidden></aside>
                 <button type="submit">Login</button>
             </form>
         </section>
     </main>
+
+    <script src="consts.js"></script>
+    <script>
+        showErrorMessage('error-message');
+    </script>
 </body>
 
 </html>
