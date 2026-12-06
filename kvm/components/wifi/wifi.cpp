@@ -68,6 +68,7 @@ WiFi::staEventHandler(esp_event_base_t event_base, int32_t event_id, void *event
     switch (disconn->reason)
     {
     case WIFI_REASON_ASSOC_LEAVE:
+    case WIFI_REASON_STA_LEAVING:
       // our own esp_wifi_disconnect(), not a connection failure
       break;
     case WIFI_REASON_NO_AP_FOUND:

@@ -186,7 +186,6 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
   const auto role = ViewController::get().checkLogin(username, password);
   if (role == ViewController::Role::NONE)
   {
-    vTaskDelay(pdMS_TO_TICKS(1000)); // slow down brute force
     return httpServ->redirect_err(req, common::uriLogin.data(), common::errInvalidCreds.data());
   }
 
@@ -248,18 +247,18 @@ esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
   }
 
   if (wifi.ssid.empty() || admin_user.empty() || admin_pass.empty())
-    return httpServ->redirect_err(req, common::uriFirstConfig.data(), common::errEmpty.data());
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errEmpty.data());
 
   if (admin_pass != admin_pass2)
-    return httpServ->redirect_err(req, common::uriFirstConfig.data(), common::errMismatch.data());
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errMismatch.data());
 
   if (!httpServ->valid_wifi(wifi) || !httpServ->valid_user(admin_user) || admin_pass.size() < 8 || admin_pass.size() > 64)
     return httpServ->redirect_err(
-        req, common::uriFirstConfig.data(), common::errInvalidInput.data());
+        req, common::uriMain.data(), common::errInvalidInput.data());
 
   // store account
   if (!ViewController::get().storeAccount(admin_user, admin_pass, ViewController::Role::ADMIN))
-    return httpServ->redirect_err(req, common::uriFirstConfig.data(), common::errStoreFailed.data());
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errStoreFailed.data());
 
   // createa session
   if (httpServ->setToken(req, ViewController::Role::ADMIN) != ESP_OK)
