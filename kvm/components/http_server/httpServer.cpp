@@ -60,6 +60,7 @@ httpd_handle_t HttpServer::start_main_server()
   REGISTER_URI_HANDLER(main_page_);
   REGISTER_URI_HANDLER(login_page_);
   REGISTER_URI_HANDLER(video_websocket_);
+  REGISTER_URI_HANDLER(login_post_);
 
   return server_;
 }
@@ -69,7 +70,7 @@ httpd_handle_t HttpServer::start_first_config_server()
   // Set URI handlers
   ESP_LOGI("HttpServer::start_server", "Registering URI handlers");
 
-  REGISTER_URI_HANDLER(first_config_post);
+  REGISTER_URI_HANDLER(first_config_post_);
   REGISTER_URI_HANDLER(first_config_page_);
 
   return server_;
@@ -77,6 +78,16 @@ httpd_handle_t HttpServer::start_first_config_server()
 
 esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
 {
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // check role
+  if (!ViewController::get().roleGuard(
+          httpServ->getToken(req), ViewController::Role::USER,
+          [req, httpServ]() { httpServ->redirect_err(req, "/login", "unallowed"); }))
+  {
+    return ESP_OK;
+  }
+
   if (httpd_resp_send(req, main_page.data(), HTTPD_RESP_USE_STRLEN) != ESP_OK)
   {
     ESP_LOGE("HttpServer::main_page_get_handler", "Error sending main page");
@@ -106,6 +117,52 @@ esp_err_t HttpServer::login_page_handler(httpd_req_t *req)
   }
 
   return ESP_OK;
+}
+
+esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
+{
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // body: username=...&password=...
+  char buf[queryMaxLength];
+  if (req->content_len >= sizeof(buf))
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Request too long");
+
+  size_t received = 0;
+  while (received < req->content_len)
+  {
+    const int ret = httpd_req_recv(req, buf + received, req->content_len - received);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT)
+      continue;
+    if (ret <= 0)
+      return ESP_FAIL;
+    received += ret;
+  }
+  buf[received] = '\0';
+
+  char param[queryMaxLength], dec_param[queryMaxLength];
+  std::string username, password;
+  if (httpd_query_key_value(buf, "username", param, sizeof(param)) == ESP_OK)
+  {
+    memset(dec_param, 0, sizeof(dec_param));
+    httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+    username = dec_param;
+  }
+  if (httpd_query_key_value(buf, "password", param, sizeof(param)) == ESP_OK)
+  {
+    memset(dec_param, 0, sizeof(dec_param));
+    httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+    password = dec_param;
+  }
+
+  const auto role = ViewController::get().checkLogin(username, password);
+  if (role == ViewController::Role::NONE)
+    return httpServ->redirect_err(req, "/login", "invalid");
+
+  if (httpServ->setToken(req, role) != ESP_OK)
+    return ESP_FAIL;
+
+  return httpServ->redirect(req, "/");
 }
 
 esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
@@ -160,29 +217,34 @@ esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
   }
 
   if (wifi.ssid.empty() || admin_user.empty() || admin_pass.empty())
-    return httpd_resp_sendstr(
-        req, "<!DOCTYPE html><html><body><p>Please fill in all required fields.</p>"
-             "<p><a href=\"/\">Back</a></p></body></html>");
+    return httpServ->redirect_err(req, "/first-config", "empty");
 
   if (admin_pass != admin_pass2)
-    return httpd_resp_sendstr(
-        req, "<!DOCTYPE html><html><body><p>Passwords do not match.</p>"
-             "<p><a href=\"/\">Back</a></p></body></html>");
+    return httpServ->redirect_err(req, "/first-config", "mismatch");
 
-  httpd_resp_sendstr(
-      req, "<!DOCTYPE html><html><body><p>Configuration sent. The KVM is connecting to the "
-           "network and will restart. If this page appears again, the network name or "
-           "password was wrong.</p></body></html>");
+  // store account
+  if (!ViewController::get().storeAccount(admin_user, admin_pass, ViewController::Role::ADMIN))
+    return httpServ->redirect_err(req, "/first-config", "store_failed");
+
+  // createa session
+  if (httpServ->setToken(req, ViewController::Role::ADMIN) != ESP_OK)
+    return ESP_FAIL;
 
   if (httpServ->post_config_callback_)
     httpServ->post_config_callback_(wifi, admin_user, admin_pass);
 
-  return ESP_OK;
+  // TODO: add /connect page
+  return httpServ->redirect(req, "/connect");
 }
 
 esp_err_t HttpServer::video_websocket_connected(httpd_req_t *req)
 {
   auto &self = *static_cast<HttpServer *>(req->user_ctx);
+
+  // no valid session: close the websocket
+  if (ViewController::get().getRole(self.getToken(req)) != ViewController::Role::USER)
+    return ESP_FAIL;
+
   const int fd = httpd_req_to_sockfd(req);
   {
     std::lock_guard lock(self.clients_mutex_);

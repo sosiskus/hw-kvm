@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "common.h"
+#include "view_controller.h"
 
 class HttpServer
 {
@@ -135,12 +136,41 @@ private:
 
   void decodeUri(char *decoded, const char *encoded, size_t len);
 
+  // redirect helpers
+  esp_err_t redirect(httpd_req_t *req, const std::string &uri)
+  {
+    httpd_resp_set_status(req, "303 See Other");
+    httpd_resp_set_hdr(req, "Location", uri.c_str());
+    return httpd_resp_send(req, nullptr, 0);
+  }
+  esp_err_t redirect_err(httpd_req_t *req, const std::string &uri, const std::string &err)
+  {
+    auto redirect_uri = uri + "?error=" + err;
+    return redirect(req, redirect_uri);
+  }
+
+  esp_err_t setToken(httpd_req_t *req, ViewController::Role role)
+  {
+    auto tok = ViewController::get().createSession(role);
+    cookie_ = "sid=" + tok + "; Path=/; HttpOnly; SameSite=Strict";
+    return httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str());
+  }
+
+  std::string getToken(httpd_req_t *req)
+  {
+    char tok[40];
+    size_t len = sizeof(tok);
+    if (httpd_req_get_cookie_val(req, "sid", tok, &len) != ESP_OK)
+      return {};
+    return tok;
+  }
 
   // vars to manage websocket clients
   std::mutex clients_mutex_;
   std::set<int> websocket_client_fds_;
   std::atomic<bool> new_client_{false};
   httpd_handle_t server_ = nullptr;
+  std::string cookie_;
   std::function<void(common::WiFiCreds, std::string, std::string)> post_config_callback_;
 
   // HTTP GET handlers
@@ -151,6 +181,7 @@ private:
 
   // HTTP POST handlers
   static esp_err_t first_config_post_handler(httpd_req_t *req);
+  static esp_err_t login_post_handler(httpd_req_t *req);
 
   // websocket callbacks
   static esp_err_t video_websocket_connected(httpd_req_t *req);
@@ -185,10 +216,17 @@ private:
       .user_ctx = this,
   };
 
-  httpd_uri_t first_config_post = {
+  httpd_uri_t first_config_post_ = {
       .uri = "/first-config",
       .method = HTTP_POST,
       .handler = first_config_post_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t login_post_ = {
+      .uri = "/login",
+      .method = HTTP_POST,
+      .handler = login_post_handler,
       .user_ctx = this,
   };
 };

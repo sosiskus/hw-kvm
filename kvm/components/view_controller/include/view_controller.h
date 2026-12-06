@@ -108,6 +108,9 @@ public:
 
 private:
   static constexpr int64_t sessionTimeoutUs = 15LL * 60 * 1000000; // 15 min of inactivity
+  static constexpr size_t hash_len = 32; // for now SHA-256 (32 bytes)  
+
+  std::array<uint8_t, hash_len> hash(const std::string &password);
 
   ViewController() = default;
   ~ViewController() = default;

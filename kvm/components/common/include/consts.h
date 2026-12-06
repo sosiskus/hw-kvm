@@ -41,6 +41,9 @@ inline constexpr std::string_view nvsStorageName = "storage";
 inline constexpr std::string_view nvsWiFiStaName = "wifi_sta_name";
 inline constexpr std::string_view nvsWiFiStaPass = "wifi_sta_pass";
 inline constexpr std::string_view nvsFirstConfigFlag = "first_config";
+inline constexpr std::string_view nvsAuthUser = "auth_user";
+inline constexpr std::string_view nvsAuthRole = "auth_role";
+inline constexpr std::string_view nvsAuthHash = "auth_hash";
 
 // default AP credentials
 inline constexpr std::string_view defaultApSsid = "KVM-AP";

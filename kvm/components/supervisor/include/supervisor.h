@@ -60,6 +60,11 @@ public:
 
   esp_err_t startStreaming();
 
+  KeyValueStorage &getNvs()
+  {
+    return kvs_;
+  }
+
 private:
   Supervisor() = default;
   ~Supervisor() = default;
