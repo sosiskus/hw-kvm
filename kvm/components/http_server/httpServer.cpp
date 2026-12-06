@@ -72,6 +72,7 @@ httpd_handle_t HttpServer::start_first_config_server()
 
   REGISTER_URI_HANDLER(first_config_post_);
   REGISTER_URI_HANDLER(first_config_page_);
+  REGISTER_URI_HANDLER(connect_page_);
 
   return server_;
 }
@@ -80,12 +81,20 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
 {
   const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
 
-  // check role
+  // check if ADMIN or USER
+  const auto token = httpServ->getToken(req);
   if (!ViewController::get().roleGuard(
-          httpServ->getToken(req), ViewController::Role::USER,
-          [req, httpServ]() { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
-  {
+          token, ViewController::Role::ADMIN | ViewController::Role::USER,
+          [req, httpServ]()
+          { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
+
+  const auto role = ViewController::get().getRole(token);
+
+  if (role == ViewController::Role::ADMIN)
+  {
+    httpd_resp_set_type(req, "text/plain");
+    return httpd_resp_sendstr(req, "admin view");
   }
 
   if (httpd_resp_send(req, main_page.data(), HTTPD_RESP_USE_STRLEN) != ESP_OK)
@@ -106,6 +115,12 @@ esp_err_t HttpServer::first_config_handler(httpd_req_t *req)
   }
 
   return ESP_OK;
+}
+
+esp_err_t HttpServer::connect_page_handler(httpd_req_t *req)
+{
+  httpd_resp_set_type(req, "text/plain");
+  return httpd_resp_sendstr(req, "net connect in progess");
 }
 
 esp_err_t HttpServer::login_page_handler(httpd_req_t *req)
@@ -242,7 +257,7 @@ esp_err_t HttpServer::video_websocket_connected(httpd_req_t *req)
   auto &self = *static_cast<HttpServer *>(req->user_ctx);
 
   // no valid session: close the websocket
-  if (ViewController::get().getRole(self.getToken(req)) != ViewController::Role::USER)
+  if (ViewController::get().getRole(self.getToken(req)) == ViewController::Role::NONE)
     return ESP_FAIL;
 
   const int fd = httpd_req_to_sockfd(req);

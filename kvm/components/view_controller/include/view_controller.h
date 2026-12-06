@@ -20,7 +20,7 @@ public:
   ViewController(ViewController &other) = delete;
   void operator=(const ViewController &) = delete;
 
-  enum class Role : uint8_t
+  enum Role : uint8_t
   {
     NONE = 0,
     ADMIN = 1,
@@ -103,9 +103,11 @@ public:
   }
 
   // guard role, if not allowed, call on_unallowed callback
-  bool roleGuard(const std::string &token, Role role, std::function<void()> on_unallowed)
+  // allowed is a bitmask of allowed roles
+  bool roleGuard(const std::string &token, uint8_t allowed, std::function<void()> on_unallowed)
   {
-    if (getRole(token) != role)
+    // allow for bitmasking
+    if ((getRole(token) & allowed) == 0)
     {
       on_unallowed();
       return false;

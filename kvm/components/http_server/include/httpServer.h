@@ -79,30 +79,30 @@ public:
     ws_pkt.payload = const_cast<uint8_t *>(data.data());
     ws_pkt.len = data.size();
 
-    int fd = -1;
     {
       std::lock_guard lock(clients_mutex_);
       if (websocket_client_fds_.empty())
         return;
-      // FIXME: We send to only first connected client
-      fd = *websocket_client_fds_.begin();
-    }
 
-    // check if client is still connected
-    if (httpd_ws_get_fd_info(server_, fd) != HTTPD_WS_CLIENT_WEBSOCKET)
-    {
-      std::lock_guard lock(clients_mutex_);
-      websocket_client_fds_.erase(fd);
-      return;
-    }
+      for (auto fd : websocket_client_fds_)
+      {
+        // check if client is still connected
+        if (httpd_ws_get_fd_info(server_, fd) != HTTPD_WS_CLIENT_WEBSOCKET)
+        {
+          std::lock_guard lock(clients_mutex_);
+          websocket_client_fds_.erase(fd);
+          return;
+        }
 
-    auto err = httpd_ws_send_frame_async(server_, fd, &ws_pkt);
-    if (err != ESP_OK)
-    {
-      // client is disconnected, remove it
-      ESP_LOGW("HTTP", "WS send failed: %s, dropping client %d", esp_err_to_name(err), fd);
-      std::lock_guard lock(clients_mutex_);
-      websocket_client_fds_.erase(fd);
+        auto err = httpd_ws_send_frame_async(server_, fd, &ws_pkt);
+        if (err != ESP_OK)
+        {
+          // client is disconnected, remove it
+          ESP_LOGW("HTTP", "WS send failed: %s, dropping client %d", esp_err_to_name(err), fd);
+          std::lock_guard lock(clients_mutex_);
+          websocket_client_fds_.erase(fd);
+        }
+      }
     }
   }
 
@@ -151,7 +151,8 @@ private:
   esp_err_t setToken(httpd_req_t *req, ViewController::Role role)
   {
     auto tok = ViewController::get().createSession(role);
-    cookie_ = std::string(common::sidCookieName) + "=" + tok + "; Path=" + std::string(common::sidCookiePath) + "; HttpOnly; SameSite=Strict";
+    cookie_ = std::string(common::sidCookieName) + "=" + tok +
+              "; Path=" + std::string(common::sidCookiePath) + "; HttpOnly; SameSite=Strict";
     return httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str());
   }
 
@@ -177,6 +178,7 @@ private:
   static esp_err_t video_websocket_handler(httpd_req_t *req);
   static esp_err_t first_config_handler(httpd_req_t *req);
   static esp_err_t login_page_handler(httpd_req_t *req);
+  static esp_err_t connect_page_handler(httpd_req_t *req);
 
   // HTTP POST handlers
   static esp_err_t first_config_post_handler(httpd_req_t *req);
@@ -212,6 +214,13 @@ private:
       .uri = common::uriMain.data(),
       .method = HTTP_GET,
       .handler = first_config_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t connect_page_ = {
+      .uri = common::uriConnect.data(),
+      .method = HTTP_GET,
+      .handler = connect_page_handler,
       .user_ctx = this,
   };
 
