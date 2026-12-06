@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "common.h"
+#include "consts.h"
 #include "view_controller.h"
 
 class HttpServer
@@ -28,9 +29,9 @@ public:
 
     httpd_handle_t server = nullptr;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.stack_size = 4096 * 8;
-    config.lru_purge_enable = true;
-    config.max_uri_handlers = 32;
+    config.stack_size = common::stackSize;
+    config.lru_purge_enable = true; // auto cleanup of old connections when max clients reached
+    config.max_uri_handlers = common::maxUriHandlers;
 
     // Start the httpd server
     ESP_LOGI("HttpServer::start_server", "Starting server on port: '%d'", config.server_port);
@@ -119,11 +120,9 @@ public:
   }
 
 private:
-  static const std::string_view main_page;
-  static const std::string_view first_config_page;
-  static const std::string_view login_page;
-
-  static constexpr unsigned int queryMaxLength = 512;
+  static constexpr std::string_view main_page;
+  static constexpr std::string_view first_config_page;
+  static constexpr std::string_view login_page;
 
   static HttpServer &getInstance()
   {
@@ -145,14 +144,14 @@ private:
   }
   esp_err_t redirect_err(httpd_req_t *req, const std::string &uri, const std::string &err)
   {
-    auto redirect_uri = uri + "?error=" + err;
+    auto redirect_uri = uri + "?" + std::string(common::uriParamError) + "=" + err;
     return redirect(req, redirect_uri);
   }
 
   esp_err_t setToken(httpd_req_t *req, ViewController::Role role)
   {
     auto tok = ViewController::get().createSession(role);
-    cookie_ = "sid=" + tok + "; Path=/; HttpOnly; SameSite=Strict";
+    cookie_ = std::string(common::sidCookieName) + "=" + tok + "; Path=" + std::string(common::sidCookiePath) + "; HttpOnly; SameSite=Strict";
     return httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str());
   }
 
@@ -160,7 +159,7 @@ private:
   {
     char tok[40];
     size_t len = sizeof(tok);
-    if (httpd_req_get_cookie_val(req, "sid", tok, &len) != ESP_OK)
+    if (httpd_req_get_cookie_val(req, common::sidCookieName.data(), tok, &len) != ESP_OK)
       return {};
     return tok;
   }
@@ -187,7 +186,7 @@ private:
   static esp_err_t video_websocket_connected(httpd_req_t *req);
 
   httpd_uri_t video_websocket_ = {
-      .uri = "/ws",
+      .uri = common::uriVideoWs.data(),
       .method = HTTP_GET,
       .handler = video_websocket_handler,
       .user_ctx = this,
@@ -196,35 +195,35 @@ private:
   };
 
   httpd_uri_t main_page_ = {
-      .uri = "/",
+      .uri = common::uriMain.data(),
       .method = HTTP_GET,
       .handler = main_page_get_handler,
       .user_ctx = this,
   };
 
   httpd_uri_t login_page_ = {
-      .uri = "/login",
+      .uri = common::uriLogin.data(),
       .method = HTTP_GET,
       .handler = login_page_handler,
       .user_ctx = this,
   };
 
   httpd_uri_t first_config_page_ = {
-      .uri = "/",
+      .uri = common::uriMain.data(),
       .method = HTTP_GET,
       .handler = first_config_handler,
       .user_ctx = this,
   };
 
   httpd_uri_t first_config_post_ = {
-      .uri = "/first-config",
+      .uri = common::uriFirstConfig.data(),
       .method = HTTP_POST,
       .handler = first_config_post_handler,
       .user_ctx = this,
   };
 
   httpd_uri_t login_post_ = {
-      .uri = "/login",
+      .uri = common::uriLogin.data(),
       .method = HTTP_POST,
       .handler = login_post_handler,
       .user_ctx = this,

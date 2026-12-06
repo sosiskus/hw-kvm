@@ -83,7 +83,7 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
   // check role
   if (!ViewController::get().roleGuard(
           httpServ->getToken(req), ViewController::Role::USER,
-          [req, httpServ]() { httpServ->redirect_err(req, "/login", "unallowed"); }))
+          [req, httpServ]() { httpServ->redirect_err(req, common::uriMain.data(), common::errUnallowed.data()); }))
   {
     return ESP_OK;
   }
@@ -124,7 +124,7 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
   const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
 
   // body: username=...&password=...
-  char buf[queryMaxLength];
+  char buf[common::queryMaxLength];
   if (req->content_len >= sizeof(buf))
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Request too long");
 
@@ -140,37 +140,37 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
   }
   buf[received] = '\0';
 
-  char param[queryMaxLength], dec_param[queryMaxLength];
+  char param[common::queryMaxLength], dec_param[common::queryMaxLength];
   std::string username, password;
-  if (httpd_query_key_value(buf, "username", param, sizeof(param)) == ESP_OK)
+  if (httpd_query_key_value(buf, common::uriPostUsername.data(), param, sizeof(param)) == ESP_OK)
   {
     memset(dec_param, 0, sizeof(dec_param));
-    httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
     username = dec_param;
   }
-  if (httpd_query_key_value(buf, "password", param, sizeof(param)) == ESP_OK)
+  if (httpd_query_key_value(buf, common::uriPostPassword.data(), param, sizeof(param)) == ESP_OK)
   {
     memset(dec_param, 0, sizeof(dec_param));
-    httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
     password = dec_param;
   }
 
   const auto role = ViewController::get().checkLogin(username, password);
   if (role == ViewController::Role::NONE)
-    return httpServ->redirect_err(req, "/login", "invalid");
+    return httpServ->redirect_err(req, common::uriLogin.data(), common::errInvalidCreds.data());
 
   if (httpServ->setToken(req, role) != ESP_OK)
     return ESP_FAIL;
 
-  return httpServ->redirect(req, "/");
+  return httpServ->redirect(req, common::uriMain.data());
 }
 
 esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
 {
   const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
 
-  // body: wifi-name=...&wifi-pass=...&admin-user=...&admin-pass=...&admin-pass2=..., url encoded
-  char buf[queryMaxLength * 2];
+  // body: wifi-name=...&wifi-pass=...&admin-user=...&admin-pass=...&admin-pass2=...
+  char buf[common::queryMaxLength * 2];
   if (req->content_len >= sizeof(buf))
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Request too long");
 
@@ -189,42 +189,42 @@ esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
   std::string admin_user, admin_pass, admin_pass2;
   common::WiFiCreds wifi;
 
-  char param[queryMaxLength], dec_param[queryMaxLength] = {0};
-  if (httpd_query_key_value(buf, "wifi-name", param, sizeof(param)) == ESP_OK)
+  char param[common::queryMaxLength], dec_param[common::queryMaxLength] = {0};
+  if (httpd_query_key_value(buf, common::uriPostWifiName.data(), param, sizeof(param)) == ESP_OK)
   {
-    httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
     wifi.ssid = dec_param;
   }
-  if (httpd_query_key_value(buf, "wifi-pass", param, sizeof(param)) == ESP_OK)
+  if (httpd_query_key_value(buf, common::uriPostWifiPass.data(), param, sizeof(param)) == ESP_OK)
   {
-    httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
     wifi.pass = dec_param;
   }
-  if (httpd_query_key_value(buf, "admin-user", param, sizeof(param)) == ESP_OK)
+  if (httpd_query_key_value(buf, common::uriPostAdminUser.data(), param, sizeof(param)) == ESP_OK)
   {
-    httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
     admin_user = dec_param;
   }
-  if (httpd_query_key_value(buf, "admin-pass", param, sizeof(param)) == ESP_OK)
+  if (httpd_query_key_value(buf, common::uriPostAdminPass.data(), param, sizeof(param)) == ESP_OK)
   {
-    httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
     admin_pass = dec_param;
   }
-  if (httpd_query_key_value(buf, "admin-pass2", param, sizeof(param)) == ESP_OK)
+  if (httpd_query_key_value(buf, common::uriPostAdminPass2.data(), param, sizeof(param)) == ESP_OK)
   {
-    httpServ->decodeUri(dec_param, param, strnlen(param, queryMaxLength));
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
     admin_pass2 = dec_param;
   }
 
   if (wifi.ssid.empty() || admin_user.empty() || admin_pass.empty())
-    return httpServ->redirect_err(req, "/first-config", "empty");
+    return httpServ->redirect_err(req, common::uriFirstConfig.data(), common::errEmpty.data());
 
   if (admin_pass != admin_pass2)
-    return httpServ->redirect_err(req, "/first-config", "mismatch");
+    return httpServ->redirect_err(req, common::uriFirstConfig.data(), common::errMismatch.data());
 
   // store account
   if (!ViewController::get().storeAccount(admin_user, admin_pass, ViewController::Role::ADMIN))
-    return httpServ->redirect_err(req, "/first-config", "store_failed");
+    return httpServ->redirect_err(req, common::uriFirstConfig.data(), common::errStoreFailed.data());
 
   // createa session
   if (httpServ->setToken(req, ViewController::Role::ADMIN) != ESP_OK)
@@ -234,7 +234,7 @@ esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
     httpServ->post_config_callback_(wifi, admin_user, admin_pass);
 
   // TODO: add /connect page
-  return httpServ->redirect(req, "/connect");
+  return httpServ->redirect(req, common::uriConnect.data());
 }
 
 esp_err_t HttpServer::video_websocket_connected(httpd_req_t *req)
