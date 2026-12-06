@@ -85,7 +85,7 @@ struct DirtyFrame
 {
   common::Frame frame;
   int tile_count;
-  // why 2182, cos 1280*720 = 921600 pixels, 921600/16/16 = 3600 tiles, 3600/1.65 = 2182
-  std::array<uint16_t, 2182> tiles;
+  // max tiles per frame: 1280*720/16/16 = 3600
+  std::array<uint16_t, 3600> tiles;
 };
 } // namespace common

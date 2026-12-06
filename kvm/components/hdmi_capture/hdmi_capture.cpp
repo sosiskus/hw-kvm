@@ -289,5 +289,6 @@ void HdmiCapture::consumer_task(void *arg)
     buf->width = capture->width_;
 
     capture->frame_callback_(*buf);
+    vTaskDelay(1); //  wdt
   }
 }
