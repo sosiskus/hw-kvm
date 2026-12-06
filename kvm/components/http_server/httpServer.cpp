@@ -1,11 +1,14 @@
 #include "httpServer.h"
 #include "common.h"
 
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <sys/param.h>
 
 #include "esp_http_client.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #define REGISTER_URI_HANDLER(uri)                                                                  \
   if (httpd_register_uri_handler(server_, &uri) != ESP_OK)                                         \
@@ -14,6 +17,7 @@
     httpd_stop(server_);                                                                           \
     return nullptr;                                                                                \
   }
+
 
 void HttpServer::decodeUri(char *decoded, const char *encoded, size_t len)
 {
@@ -181,7 +185,10 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
 
   const auto role = ViewController::get().checkLogin(username, password);
   if (role == ViewController::Role::NONE)
+  {
+    vTaskDelay(pdMS_TO_TICKS(1000)); // slow down brute force
     return httpServ->redirect_err(req, common::uriLogin.data(), common::errInvalidCreds.data());
+  }
 
   if (httpServ->setToken(req, role) != ESP_OK)
     return ESP_FAIL;
@@ -245,6 +252,10 @@ esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
 
   if (admin_pass != admin_pass2)
     return httpServ->redirect_err(req, common::uriFirstConfig.data(), common::errMismatch.data());
+
+  if (!httpServ->valid_wifi(wifi) || !httpServ->valid_user(admin_user) || admin_pass.size() < 8 || admin_pass.size() > 64)
+    return httpServ->redirect_err(
+        req, common::uriFirstConfig.data(), common::errInvalidInput.data());
 
   // store account
   if (!ViewController::get().storeAccount(admin_user, admin_pass, ViewController::Role::ADMIN))

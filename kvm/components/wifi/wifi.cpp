@@ -67,6 +67,9 @@ WiFi::staEventHandler(esp_event_base_t event_base, int32_t event_id, void *event
     // set event bits based on the reason
     switch (disconn->reason)
     {
+    case WIFI_REASON_ASSOC_LEAVE:
+      // our own esp_wifi_disconnect(), not a connection failure
+      break;
     case WIFI_REASON_NO_AP_FOUND:
       ESP_LOGI("WiFi", "WiFi AP not found");
       xEventGroupSetBits(wifi_state_event_group_, WiFiEventBits::NoApFound);
@@ -125,7 +128,7 @@ IRAM_ATTR void WiFi::apEventHandler(esp_event_base_t eventBase, int32_t eventId,
 
 esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass, uint32_t timeout_ms)
 {
-  if (ssid.empty() && pass.empty())
+  if (ssid.empty() || (!pass.empty() && pass.length() < 8))
     return ESP_ERR_INVALID_ARG;
 
   wifi_config_t wifi_conf{};
@@ -137,12 +140,12 @@ esp_err_t WiFi::connect(const std::string &ssid, const std::string &pass, uint32
   // WPA3 support
   wifi_conf.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
 
-  if (ssid.length() >= 32 || pass.length() >= 64)
+  if (ssid.length() > sizeof(wifi_conf.sta.ssid) || pass.length() >= sizeof(wifi_conf.sta.password))
     return ESP_ERR_INVALID_ARG;
 
   // copy ssid and password to config struct
-  strcpy(reinterpret_cast<char *>(wifi_conf.sta.ssid), ssid.c_str());
-  strcpy(reinterpret_cast<char *>(wifi_conf.sta.password), pass.c_str());
+  memcpy(wifi_conf.sta.ssid, ssid.data(), ssid.length());
+  memcpy(wifi_conf.sta.password, pass.data(), pass.length());
 
   esp_event_handler_instance_t instance_any_id;
   esp_event_handler_instance_t instance_got_ip;
@@ -251,12 +254,13 @@ esp_err_t WiFi::startAp(const std::string &ssid, const std::string &pass)
   else
     wifi_conf.ap.authmode = WIFI_AUTH_WPA2_PSK;
 
-  if (ssid.length() >= 32 || pass.length() >= 64)
+  if (ssid.length() > sizeof(wifi_conf.ap.ssid) || pass.length() >= sizeof(wifi_conf.ap.password))
     return ESP_ERR_INVALID_ARG;
 
   // copy ssid and password to config struct
-  strcpy(reinterpret_cast<char *>(wifi_conf.ap.ssid), ssid.c_str());
-  strcpy(reinterpret_cast<char *>(wifi_conf.ap.password), pass.c_str());
+  memcpy(wifi_conf.ap.ssid, ssid.data(), ssid.length());
+  wifi_conf.ap.ssid_len = ssid.length();
+  memcpy(wifi_conf.ap.password, pass.data(), pass.length());
 
   // set max connections and channel
   // ONLY one connection for safety

@@ -87,6 +87,7 @@ inline constexpr std::string_view errMismatch = "mismatch";
 inline constexpr std::string_view errUnknown = "unknown";
 inline constexpr std::string_view errStoreFailed = "store_failed";
 inline constexpr std::string_view errWiFiConnect = "wifi_connect_failed";
+inline constexpr std::string_view errInvalidInput = "invalid_input";
 
 // web status
 inline constexpr std::string_view statusPending = "pending";

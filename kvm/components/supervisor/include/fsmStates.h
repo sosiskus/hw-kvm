@@ -102,7 +102,8 @@ struct stFirstConfig : SupervisorStates
   {
     if (!su.startFirstConfig())
     {
-      // TODO: send error to web
+      ESP_LOGE("stFirstConfig", "Failed to start AP / config server");
+      su.getHttpServer().set_connect_status(common::errUnknown);
       return;
     }
   }

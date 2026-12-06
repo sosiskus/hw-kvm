@@ -106,7 +106,7 @@ public:
       if (httpd_ws_get_fd_info(server_, fd) != HTTPD_WS_CLIENT_WEBSOCKET)
       {
         fds_to_remove.insert(fd);
-        return;
+        continue;
       }
 
       auto err = httpd_ws_send_frame_async(server_, fd, &ws_pkt);
@@ -161,6 +161,25 @@ private:
   httpd_handle_t start_first_config_server();
 
   void decodeUri(char *decoded, const char *encoded, size_t len);
+
+  bool valid_wifi(const common::WiFiCreds &w)
+  {
+    return !w.ssid.empty() && w.ssid.size() <= 32 &&
+           (w.pass.empty() || (w.pass.size() >= 8 && w.pass.size() <= 63));
+  }
+
+  bool valid_user(const std::string &u)
+  {
+    if (u.size() < 3 || u.size() > 32)
+      return false;
+
+    // only allow alphanumeric, underscore and dash
+    for (const char ch : u)
+      if (!isalnum(ch) && ch != '_' && ch != '-')
+        return false;
+      
+    return true;
+  }
 
   // redirect helpers
   esp_err_t redirect(httpd_req_t *req, const std::string &uri)

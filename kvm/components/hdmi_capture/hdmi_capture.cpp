@@ -131,7 +131,8 @@ bool HdmiCapture::init(Pins pins, uint16_t width, uint16_t height)
   }
 
   err = gpio_install_isr_service(0);
-  if (err != ESP_OK)
+  // already installed
+  if (err != ESP_OK && err != ESP_ERR_INVALID_STATE)
   {
     ESP_LOGE("HdmiCapture", "GPIO ISR service failed: %s", esp_err_to_name(err));
     return false;

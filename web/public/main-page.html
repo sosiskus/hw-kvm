@@ -133,6 +133,8 @@
 
         let queue = Promise.resolve(); // draw in arrival order, decode in parallel
         let frames = 0;
+        let pending = 0; // frames received but not drawn
+        let ws = null;
 
 
         function draw_full(img) {
@@ -171,7 +173,7 @@
             const preambule = full ? 2 : 2 + count * 2;
 
             const tile_idxs = [];
-            // get tile indices if not full frame
+            // get tile indexes if not full frame
             if (!full) {
                 for (let i = 0; i < count; i++) {
                     tile_idxs.push(view.getUint16(2 + i * 2, true));
@@ -183,6 +185,15 @@
             // starts async decoding, returns promise
             const decoded = createImageBitmap(jpeg);
 
+            // browser too slow, reconnect
+            pending++;
+            if (pending > 20)
+            {
+                pending = 0;
+                status.textContent = "Too many pending frames, reconnecting...";
+                ws.close();
+            }
+
             queue = queue
                 .then(() => decoded) // wait for prev frame to draw, then wait for this frame to decode
                 .then((img) => {    // draw decoded image
@@ -193,12 +204,13 @@
                     img.close();
                     frames++;
                 })
-                .catch((err) => console.warn("error", err));
+                .catch((err) => console.warn("error", err))
+                .finally(() => { if (pending > 0) pending--; }); // decrement pending count when done
         }
 
 
         function connect() {
-            const ws = new WebSocket(`ws://${location.host}/ws`);
+            ws = new WebSocket(`ws://${location.host}/ws`);
             ws.binaryType = "arraybuffer";
 
             ws.onopen = () => { status.textContent = "Connected"; };
