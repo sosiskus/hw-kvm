@@ -93,6 +93,7 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
 
   if (role == ViewController::Role::ADMIN)
   {
+    // TODO: Add admin view
     httpd_resp_set_type(req, "text/plain");
     return httpd_resp_sendstr(req, "admin view");
   }
@@ -119,6 +120,7 @@ esp_err_t HttpServer::first_config_handler(httpd_req_t *req)
 
 esp_err_t HttpServer::connect_page_handler(httpd_req_t *req)
 {
+  // TODO: Add connect page
   httpd_resp_set_type(req, "text/plain");
   return httpd_resp_sendstr(req, "net connect in progess");
 }
