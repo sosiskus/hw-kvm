@@ -1,9 +1,13 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <mutex>
 #include <string>
+#include <memory>
+
+#include "key_value.h"
 
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -72,6 +76,11 @@ public:
     }
   }
 
+  void setKvs(std::unique_ptr<KeyValueStorage> nvs)
+  {
+    nvs_ = std::move(nvs);
+  }
+
   // save account creds to NVS
   bool storeAccount(const std::string &username, const std::string &password, Role role);
   // returns the stored role if the login is correct, otherwise Role::NONE
@@ -115,6 +124,7 @@ private:
   ViewController() = default;
   ~ViewController() = default;
 
+  std::unique_ptr<KeyValueStorage> nvs_ = nullptr;
   std::mutex session_mutex_;
   std::map<std::string, Session> sessions_;
 };

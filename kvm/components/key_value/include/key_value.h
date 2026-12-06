@@ -1,6 +1,8 @@
 #pragma once
 #include "nvs.h"
+#include <array>
 #include <esp_err.h>
+#include "esp_check.h"
 #include <string>
 #include <utility>
 #include <vector>

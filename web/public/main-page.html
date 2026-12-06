@@ -49,6 +49,7 @@
         .red {
             background: #c62828;
         }
+
         #error-message {
             color: #b42318;
         }
@@ -125,7 +126,99 @@
     <script src="consts.js"></script>
     <script>
         showErrorMessage('error-message');
+
+        const canvas = document.getElementById("screen");
+        const ctx = canvas.getContext("2d");
+        const status = document.getElementById("status");
+
+        let queue = Promise.resolve(); // draw in arrival order, decode in parallel
+        let frames = 0;
+
+
+        function draw_full(img) {
+            if (canvas.width !== img.width || canvas.height !== img.height) {
+                canvas.width = img.width;
+                canvas.height = img.height;
+            }
+            ctx.drawImage(img, 0, 0);
+        }
+
+        function draw_tiles(img, tiles_idxs) {
+
+            const tiles_x = canvas.width / TILE_SIZE;
+            const slots_per_row = img.width / TILE_SIZE;
+
+            for (let n = 0; n < tiles_idxs.length; n++) {
+                const source_x = (n % slots_per_row) * TILE_SIZE;
+                const source_y = Math.floor(n / slots_per_row) * TILE_SIZE;
+
+                const dest_x = (tiles_idxs[n] % tiles_x) * TILE_SIZE;
+                const dest_y = Math.floor(tiles_idxs[n] / tiles_x) * TILE_SIZE;
+
+                // draw the tile from recieved img to correct position on canvas
+                ctx.drawImage(img, source_x, source_y, TILE_SIZE, TILE_SIZE, dest_x, dest_y, TILE_SIZE, TILE_SIZE);
+            }
+        }
+
+        // websocket message: [u16 count][u16 1st tile index][u16 2nd tile index]...[u16 lasttile index][JPEG], little endian
+        // if count == 0xFFFF it means full frame was received
+        function on_video(data) {
+            const view = new DataView(data);
+            const count = view.getUint16(0, true); // get count
+            const full = count === WS_FULL_FRAME_ID; // check if full frame
+            // fullframe only 2 bytes for count
+            // partial 2 + 2 for each tile index
+            const preambule = full ? 2 : 2 + count * 2;
+
+            const tile_idxs = [];
+            // get tile indices if not full frame
+            if (!full) {
+                for (let i = 0; i < count; i++) {
+                    tile_idxs.push(view.getUint16(2 + i * 2, true));
+                }
+            }
+
+            // create a blob from the jpeg data, not including the preambule
+            const jpeg = new Blob([new Uint8Array(data, preambule)], { type: "image/jpeg" });
+            // starts async decoding, returns promise
+            const decoded = createImageBitmap(jpeg);
+
+            queue = queue
+                .then(() => decoded) // wait for prev frame to draw, then wait for this frame to decode
+                .then((img) => {    // draw decoded image
+                    if (full)
+                        draw_full(img);
+                    else
+                        draw_tiles(img, tile_idxs);
+                    img.close();
+                    frames++;
+                })
+                .catch((err) => console.warn("error", err));
+        }
+
+
+        function connect() {
+            const ws = new WebSocket(`ws://${location.host}/ws`);
+            ws.binaryType = "arraybuffer";
+
+            ws.onopen = () => { status.textContent = "Connected"; };
+            ws.onmessage = (event) => on_video(event.data);
+            ws.onclose = () => {
+                status.textContent = "Disconnected, retrying...";
+                setTimeout(connect, 1000);
+            };
+        }
+
+        setInterval(() => {
+            // check if conneted and show virtual fps
+            if (status.textContent.startsWith("Connected"))
+                status.textContent = `Connected - ${frames} virtual FPS`;
+            frames = 0;
+        }, 1000);
+
+        connect();
     </script>
+
 </body>
 
 </html>

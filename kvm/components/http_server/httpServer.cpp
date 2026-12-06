@@ -83,7 +83,7 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
   // check role
   if (!ViewController::get().roleGuard(
           httpServ->getToken(req), ViewController::Role::USER,
-          [req, httpServ]() { httpServ->redirect_err(req, common::uriMain.data(), common::errUnallowed.data()); }))
+          [req, httpServ]() { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
   {
     return ESP_OK;
   }

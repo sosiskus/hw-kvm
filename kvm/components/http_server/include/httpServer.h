@@ -120,9 +120,9 @@ public:
   }
 
 private:
-  static constexpr std::string_view main_page;
-  static constexpr std::string_view first_config_page;
-  static constexpr std::string_view login_page;
+  static const std::string_view main_page;
+  static const std::string_view first_config_page;
+  static const std::string_view login_page;
 
   static HttpServer &getInstance()
   {

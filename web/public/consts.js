@@ -42,6 +42,7 @@ const TILES_TOTAL = (CAPTURE_WIDTH / TILE_SIZE) * (CAPTURE_HEIGHT / TILE_SIZE);
 // NEW consts
 const ERROR_MESSAGES = {
     [ERR_INVALID_CREDS]: 'Invalid username or password.',
+    [ERR_UNALLOWED]: 'Please log in to continue.',
     [ERR_EMPTY]: 'Please fill in all required fields.',
     [ERR_MISMATCH]: 'Passwords do not match.',
     [ERR_STORE_FAILED]: 'Failed to save account.'

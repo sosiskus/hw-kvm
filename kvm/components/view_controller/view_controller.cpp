@@ -1,5 +1,5 @@
 #include "view_controller.h"
-#include "supervisor.h"
+#include "consts.h"
 
 #include <esp_random.h>
 #include <psa/crypto.h>
@@ -20,7 +20,9 @@ std::array<uint8_t, ViewController::hash_len> ViewController::hash(const std::st
 bool ViewController::storeAccount(
     const std::string &username, const std::string &password, ViewController::Role role)
 {
-  auto &nvs = Supervisor::get().getNvs();
+  if (!nvs_)
+    return false;
+  auto &nvs = *nvs_;
 
   auto hash_str = hash(password);
   if (hash_str.size() != hash_len)
@@ -39,7 +41,9 @@ bool ViewController::storeAccount(
 ViewController::Role
 ViewController::checkLogin(const std::string &username, const std::string &password)
 {
-  auto &nvs = Supervisor::get().getNvs();
+  if (!nvs_)
+    return Role::NONE;
+  auto &nvs = *nvs_;
 
   auto [user, e1] = nvs.loadString(common::nvsAuthUser.data());
   auto [hash_str, e3] = nvs.loadBytes(common::nvsAuthHash.data());
