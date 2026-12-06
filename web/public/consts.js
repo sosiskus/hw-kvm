@@ -22,6 +22,7 @@ const URI_LOGIN = "/login";
 const URI_VIDEO_WS = "/ws";
 const URI_MAIN = "/";
 const URI_CONNECT = "/connect";
+const URI_CONNECT_STATUS = "/connect-status";
 
 // web errors
 const ERR_INVALID_CREDS = "invalid";
@@ -30,6 +31,8 @@ const ERR_EMPTY = "empty";
 const ERR_MISMATCH = "mismatch";
 const ERR_UNKNOWN = "unknown";
 const ERR_STORE_FAILED = "store_failed";
+const ERR_WIFI_CONNECT = "wifi_connect_failed";
+const SUCCESS = "success";
 
 const CAPTURE_WIDTH = 1280;
 const CAPTURE_HEIGHT = 720;
@@ -45,7 +48,9 @@ const ERROR_MESSAGES = {
     [ERR_UNALLOWED]: 'Please log in to continue.',
     [ERR_EMPTY]: 'Please fill in all required fields.',
     [ERR_MISMATCH]: 'Passwords do not match.',
-    [ERR_STORE_FAILED]: 'Failed to save account.'
+    [ERR_STORE_FAILED]: 'Failed to save data into storage.',
+    [ERR_WIFI_CONNECT]: 'Failed to connect to Wi-Fi. Please check your credentials and try again.',
+    [ERR_UNKNOWN]: 'An unknown error occurred. Please try again later.'
 };
 
 
@@ -59,5 +64,10 @@ function showErrorMessage(errorElementId) {
     if (error && ERROR_MESSAGES[error]) {
         errorElement.textContent = ERROR_MESSAGES[error];
         errorElement.hidden = false;
+        return false;
+    }
+
+    if (error && error === SUCCESS) {
+        return true;
     }
 }

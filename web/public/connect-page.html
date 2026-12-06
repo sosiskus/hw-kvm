@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KVM</title>
+    <link rel="stylesheet" href="https://unpkg.com/mvp.css">
+    <style>
+        #message {
+            color: #b42318;
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <section>
+            <h1 id="title">Wait for connection...</h1>
+            <aside id="message" role="alert" hidden></aside>
+        </section>
+    </main>
+
+    <script src="consts.js"></script>
+    <script>
+        const title = document.getElementById("title");
+        const message = document.getElementById("message");
+
+        let failed_count = 0;
+
+        function show_message(text, color) {
+            message.textContent = text;
+            message.style.color = color;
+            message.hidden = false;
+        }
+
+        // poll status
+        async function poll() {
+            try {
+                const response = await fetch(URI_CONNECT_STATUS, { cache: "no-store" });
+                const status = (await response.text()).trim();
+                failed_count = 0;
+
+                if (status === SUCCESS) {
+                    title.textContent = "Connected!";
+                    show_message("Connected successfully. The controller is restarting. " +
+                        "Connect to the same Wi-Fi network as the KVM and go to http://kvm.local", "#2e9e44");
+                    return;
+                }
+                if (status !== "pending") {
+                    title.textContent = "Connection failed";
+                    show_message(ERROR_MESSAGES[status] || ERROR_MESSAGES[ERR_UNKNOWN], "#b42318");
+                    return;
+                }
+            } catch (e) {
+                failed_count++;
+                if (failed_count >= 5) {
+                    title.textContent = "Connection lost";
+                    show_message("The controller is restarting. " +
+                        "Connect to the same Wi-Fi network as the KVM and go to http://kvm.local", "#2e9e44");
+                    return;
+                }
+            }
+            setTimeout(poll, 1000);
+        }
+
+        poll();
+    </script>
+</body>
+
+</html>
