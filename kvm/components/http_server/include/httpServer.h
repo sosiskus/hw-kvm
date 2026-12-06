@@ -79,30 +79,51 @@ public:
     ws_pkt.payload = const_cast<uint8_t *>(data.data());
     ws_pkt.len = data.size();
 
+    int size = 0;
     {
       std::lock_guard lock(clients_mutex_);
       if (websocket_client_fds_.empty())
         return;
 
-      for (auto fd : websocket_client_fds_)
-      {
-        // check if client is still connected
-        if (httpd_ws_get_fd_info(server_, fd) != HTTPD_WS_CLIENT_WEBSOCKET)
-        {
-          std::lock_guard lock(clients_mutex_);
-          websocket_client_fds_.erase(fd);
-          return;
-        }
+      size = websocket_client_fds_.size();
+    }
 
-        auto err = httpd_ws_send_frame_async(server_, fd, &ws_pkt);
-        if (err != ESP_OK)
-        {
-          // client is disconnected, remove it
-          ESP_LOGW("HTTP", "WS send failed: %s, dropping client %d", esp_err_to_name(err), fd);
-          std::lock_guard lock(clients_mutex_);
-          websocket_client_fds_.erase(fd);
-        }
+    std::set<int> fds_to_remove;
+    for (int i = 0; i < size; i++)
+    {
+      // lock and get fd
+      int fd = -1;
+      {
+        std::lock_guard lock(clients_mutex_);
+
+        auto it = std::next(websocket_client_fds_.begin(), i);
+        if (it == websocket_client_fds_.end())
+          return;
+        fd = *it;
       }
+
+      // check if client is still connected
+      if (httpd_ws_get_fd_info(server_, fd) != HTTPD_WS_CLIENT_WEBSOCKET)
+      {
+        fds_to_remove.insert(fd);
+        return;
+      }
+
+      auto err = httpd_ws_send_frame_async(server_, fd, &ws_pkt);
+      if (err != ESP_OK)
+      {
+        // client is disconnected, remove it
+        fds_to_remove.insert(fd);
+        ESP_LOGW("HTTP", "WS send failed: %s, dropping client %d", esp_err_to_name(err), fd);
+      }
+    }
+
+    // remove disconnected clients
+    if (!fds_to_remove.empty())
+    {
+      std::lock_guard lock(clients_mutex_);
+      for (auto fd : fds_to_remove)
+        websocket_client_fds_.erase(fd);
     }
   }
 
