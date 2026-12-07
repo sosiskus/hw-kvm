@@ -137,6 +137,10 @@ bool Supervisor::startFirstConfig()
   http_server_.set_first_config_post_callback(
       [](common::WiFiCreds wifi, std::string user, std::string pass)
       { dispatchs(GOT_FIRST_CONFIG, .wifi = wifi, .admin_user = user, .admin_pass = pass); });
+    
+  http_server_.set_wifi_change_post_callback(
+      [](common::WiFiCreds wifi)
+      { dispatchs(STA_GOT_CREDENTIALS, .creds = wifi); });
 
   return startAP() == ESP_OK;
 }

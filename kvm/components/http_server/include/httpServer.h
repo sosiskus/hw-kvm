@@ -140,6 +140,11 @@ public:
     post_config_callback_ = std::move(on_pos);
   }
 
+  void set_wifi_change_post_callback(std::function<void(common::WiFiCreds)> on_pos)
+  {
+    post_change_wifi_callback_ = std::move(on_pos);
+  }
+
   void set_connect_status(const std::string_view &status)
   {
     connect_result_ = status;
@@ -177,7 +182,7 @@ private:
     for (const char ch : u)
       if (!isalnum(ch) && ch != '_' && ch != '-')
         return false;
-      
+
     return true;
   }
 
@@ -220,6 +225,7 @@ private:
   std::string cookie_;
   std::atomic<std::string_view> connect_result_{common::statusPending};
   std::function<void(common::WiFiCreds, std::string, std::string)> post_config_callback_;
+  std::function<void(common::WiFiCreds)> post_change_wifi_callback_;
 
   // HTTP GET handlers
   static esp_err_t main_page_get_handler(httpd_req_t *req);
@@ -232,6 +238,7 @@ private:
   // HTTP POST handlers
   static esp_err_t first_config_post_handler(httpd_req_t *req);
   static esp_err_t login_post_handler(httpd_req_t *req);
+  static esp_err_t change_wifi_post_handler(httpd_req_t *req);
 
   // websocket callbacks
   static esp_err_t video_websocket_connected(httpd_req_t *req);
@@ -291,6 +298,13 @@ private:
       .uri = common::uriLogin.data(),
       .method = HTTP_POST,
       .handler = login_post_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t change_wifi_post_ = {
+      .uri = common::uriChangeWiFi.data(),
+      .method = HTTP_POST,
+      .handler = change_wifi_post_handler,
       .user_ctx = this,
   };
 };

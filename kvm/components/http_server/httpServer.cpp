@@ -65,6 +65,7 @@ httpd_handle_t HttpServer::start_main_server()
   REGISTER_URI_HANDLER(login_page_);
   REGISTER_URI_HANDLER(video_websocket_);
   REGISTER_URI_HANDLER(login_post_);
+  REGISTER_URI_HANDLER(change_wifi_post_);
 
   return server_;
 }
@@ -194,6 +195,56 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
 
   return httpServ->redirect(req, common::uriMain.data());
 }
+
+esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req){
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // body: wifi-name=...&wifi-pass=...
+  char buf[common::queryMaxLength * 2];
+  if (req->content_len >= sizeof(buf))
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Request too long");
+
+  size_t received = 0;
+  while (received < req->content_len)
+  {
+    const int ret = httpd_req_recv(req, buf + received, req->content_len - received);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT)
+      continue;
+    if (ret <= 0)
+      return ESP_FAIL;
+    received += ret;
+  }
+  buf[received] = '\0';
+
+  common::WiFiCreds wifi;
+
+  char param[common::queryMaxLength], dec_param[common::queryMaxLength] = {0};
+  if (httpd_query_key_value(buf, common::uriPostWifiName.data(), param, sizeof(param)) == ESP_OK)
+  {
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
+    wifi.ssid = dec_param;
+  }
+  if (httpd_query_key_value(buf, common::uriPostWifiPass.data(), param, sizeof(param)) == ESP_OK)
+  {
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
+    wifi.pass = dec_param;
+  }
+
+  if (wifi.ssid.empty())
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errEmpty.data());
+
+  if (!httpServ->valid_wifi(wifi))
+    return httpServ->redirect_err(
+        req, common::uriMain.data(), common::errInvalidInput.data());
+
+  httpServ->set_connect_status(common::statusPending);
+  if (httpServ->post_change_wifi_callback_)
+    httpServ->post_change_wifi_callback_(wifi);
+
+  // the /connect page polls /connect-status for the result
+  return httpServ->redirect(req, common::uriConnect.data());
+}
+
 
 esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
 {

@@ -78,6 +78,7 @@ inline constexpr std::string_view uriVideoWs = "/ws";
 inline constexpr std::string_view uriMain = "/";
 inline constexpr std::string_view uriConnect = "/connect";
 inline constexpr std::string_view uriConnectStatus = "/connect-status";
+inline constexpr std::string_view uriChangeWiFi = "/change-wifi";
 
 // web errors
 inline constexpr std::string_view errInvalidCreds = "invalid";
