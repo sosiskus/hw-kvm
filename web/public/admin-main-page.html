@@ -93,6 +93,12 @@
 
         let users = [];
 
+        // the server answers with a redirect back to /admin (with ?error=... on failure)
+        function followRedirect(response) {
+            if (response.redirected)
+                window.location.href = response.url;
+        }
+
         // GET /api/users
         fetch("/api/users")
             .then(response => response.json())
@@ -148,10 +154,7 @@
                     "Content-Type": "application/x-www-form-urlencoded"
                 },
                 body: new URLSearchParams({ username, password })
-            });
-
-            users.push(username);
-            renderUsers();
+            }).then(followRedirect);
 
             return true;
         }
@@ -165,10 +168,7 @@
             // DELETE /api/users/:username
             fetch(`/api/users/${encodeURIComponent(username)}`, {
                 method: "DELETE"
-            });
-
-            users = users.filter(user => user !== username);
-            renderUsers();
+            }).then(followRedirect);
         }
 
         document.getElementById("add-user-button").onclick = () => {

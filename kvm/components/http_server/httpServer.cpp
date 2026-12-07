@@ -424,15 +424,15 @@ esp_err_t HttpServer::create_account_post_handler(httpd_req_t *req)
   }
 
   if (username.empty() || password.empty())
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errEmpty.data());
+    return httpServ->redirect_err(req, common::uriAdmin.data(), common::errEmpty.data());
 
   if (!httpServ->valid_user(username) || password.size() < 8 || password.size() > 64)
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errInvalidInput.data());
+    return httpServ->redirect_err(req, common::uriAdmin.data(), common::errInvalidInput.data());
 
   if (!ViewController::get().storeAccount(username, password, ViewController::Role::USER))
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errStoreFailed.data());
+    return httpServ->redirect_err(req, common::uriAdmin.data(), common::errStoreFailed.data());
 
-  return httpServ->redirect(req, common::uriMain.data());
+  return httpServ->redirect(req, common::uriAdmin.data());
 }
 
 esp_err_t HttpServer::delete_account_handler(httpd_req_t *req)
@@ -455,7 +455,7 @@ esp_err_t HttpServer::delete_account_handler(httpd_req_t *req)
 
   // remove the user from the list
   if (!ViewController::get().removeAccount(token, username_str))
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errStoreFailed.data());
+    return httpServ->redirect_err(req, common::uriAdmin.data(), common::errStoreFailed.data());
 
-  return httpServ->redirect(req, common::uriMain.data());
+  return httpServ->redirect(req, common::uriAdmin.data());
 }
