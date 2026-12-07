@@ -27,6 +27,7 @@ const URI_MAIN = "/";
 const URI_CONNECT = "/connect";
 const URI_CONNECT_STATUS = "/connect-status";
 const URI_ADMIN = "/admin";
+const URI_LOGOUT = "/logout";
 
 // web errors
 const ERR_INVALID_CREDS = "invalid";
@@ -34,6 +35,7 @@ const ERR_UNALLOWED = "unallowed";
 const ERR_EMPTY = "empty";
 const ERR_MISMATCH = "mismatch";
 const ERR_UNKNOWN = "unknown";
+const ERR_LOGGED_OUT = "logged_out";
 const ERR_STORE_FAILED = "store_failed";
 const ERR_WIFI_CONNECT = "wifi_connect_failed";
 const ERR_INVALID_INPUT = "invalid_input";
@@ -56,6 +58,7 @@ const ERROR_MESSAGES = {
     [ERR_INVALID_INPUT]: 'Invalid input: check the name and password lengths and characters.',
     [ERR_STORE_FAILED]: 'Failed to save data into storage.',
     [ERR_WIFI_CONNECT]: 'Failed to connect to Wi-Fi. Please check your credentials and try again.',
+    [ERR_LOGGED_OUT]: 'You have been logged out.',
     [ERR_UNKNOWN]: 'An unknown error occurred. Please try again later.'
 };
 

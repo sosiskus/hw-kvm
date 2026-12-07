@@ -64,6 +64,12 @@ public:
       it->second.expires_at_us = esp_timer_get_time() + sessionTimeoutUs;
   }
 
+  void deleteSession(const std::string &token)
+  {
+    std::lock_guard lock(session_mutex_);
+    sessions_.erase(token);
+  }
+
   void clearExpiredSessions()
   {
     std::lock_guard lock(session_mutex_);

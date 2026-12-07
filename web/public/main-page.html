@@ -135,6 +135,9 @@
     <script>
         showErrorMessage('error-message');
 
+        document.getElementById("logout-button").onclick = () =>
+            fetch(URI_LOGOUT, { method: "POST" }).then(r => window.location.href = r.url);
+
         // remove non admin buttons in case of regular user
         if (!document.cookie.split("; ").includes(`${ROLE_COOKIE_NAME}=${ROLE_COOKIE_ADMIN}`))
             document.querySelectorAll(".admin-only").forEach(e => e.remove());

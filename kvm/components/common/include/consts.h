@@ -87,6 +87,7 @@ inline constexpr std::string_view uriConnect = "/connect";
 inline constexpr std::string_view uriConnectStatus = "/connect-status";
 inline constexpr std::string_view uriChangeWiFi = "/change-wifi";
 inline constexpr std::string_view uriAdmin = "/admin";
+inline constexpr std::string_view uriLogout = "/logout";
 
 // web api uri
 inline constexpr std::string_view uriGetUsers = "/api/users";
@@ -98,6 +99,7 @@ inline constexpr std::string_view errUnallowed = "unallowed";
 inline constexpr std::string_view errEmpty = "empty";
 inline constexpr std::string_view errMismatch = "mismatch";
 inline constexpr std::string_view errUnknown = "unknown";
+inline constexpr std::string_view errLoggedOut = "logged_out";
 inline constexpr std::string_view errStoreFailed = "store_failed";
 inline constexpr std::string_view errWiFiConnect = "wifi_connect_failed";
 inline constexpr std::string_view errInvalidInput = "invalid_input";
