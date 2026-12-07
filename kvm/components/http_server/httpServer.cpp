@@ -304,14 +304,7 @@ esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
       admin_pass.size() > 64)
     return httpServ->redirect_err(req, common::uriMain.data(), common::errInvalidInput.data());
 
-  // store account
-  if (!ViewController::get().storeAccount(admin_user, admin_pass, ViewController::Role::ADMIN))
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errStoreFailed.data());
-
-  // createa session
-  if (httpServ->setToken(req, ViewController::Role::ADMIN) != ESP_OK)
-    return ESP_FAIL;
-
+  // the account is stored by the supervisor once the WiFi connection is verified
   httpServ->set_connect_status(common::statusPending);
   if (httpServ->post_config_callback_)
     httpServ->post_config_callback_(wifi, admin_user, admin_pass);

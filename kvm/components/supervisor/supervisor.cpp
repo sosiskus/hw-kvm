@@ -38,6 +38,7 @@ void Supervisor::initSystems()
 
   ESP_ERROR_CHECK(kvs_.open(common::nvsStorageName.data(), NVS_READWRITE));
   ViewController::get().setKvs(std::make_unique<KeyValueStorage>(kvs_));
+  ESP_ERROR_CHECK(ViewController::get().init());
 
   ESP_ERROR_CHECK(esp_netif_init());
   ESP_ERROR_CHECK(esp_event_loop_create_default());

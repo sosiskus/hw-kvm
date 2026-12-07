@@ -3,9 +3,10 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
-#include <memory>
+#include <vector>
 
 #include "key_value.h"
 
@@ -81,6 +82,8 @@ public:
     nvs_ = std::move(nvs);
   }
 
+  esp_err_t init();
+
   // save account creds to NVS
   bool storeAccount(const std::string &username, const std::string &password, Role role);
   // returns the stored role if the login is correct, otherwise Role::NONE
@@ -116,17 +119,24 @@ public:
     feedSession(token);
     return true;
   }
-  
+
   std::vector<std::string> getAllUsers(const std::string &token);
 
   bool removeAccount(const std::string &token, const std::string &username);
 
-
 private:
   static constexpr int64_t sessionTimeoutUs = 15LL * 60 * 1000000; // 15 min of inactivity
-  static constexpr size_t hash_len = 32; // for now SHA-256 (32 bytes)  
+  static constexpr size_t hash_len = 32;                           // for now SHA-256 (32 bytes)
 
   std::array<uint8_t, hash_len> hash(const std::string &password);
+
+  // saves users_, users_hash_ and users_roles_ to NVS
+  // users_, users_hash_ and users_roles_ MUST be locked by users_mutex_ when calling this function
+  esp_err_t saveAccounts(
+      const std::vector<std::string> &users, const std::vector<uint8_t> &hashes,
+      const std::vector<uint8_t> &roles);
+  // users_, users_hash_ and users_roles_ MUST be locked by users_mutex_ when calling this function
+  esp_err_t accountOperation(std::function<void(std::vector<std::string> &, std::vector<uint8_t> &, std::vector<uint8_t> &)> op);
 
   ViewController() = default;
   ~ViewController() = default;
@@ -135,6 +145,7 @@ private:
   std::mutex session_mutex_;
   std::map<std::string, Session> sessions_;
 
+  std::mutex users_mutex_;
   std::vector<std::string> users_;
   std::vector<uint8_t> users_hash_;
   std::vector<uint8_t> users_roles_;
