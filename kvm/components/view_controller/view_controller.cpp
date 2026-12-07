@@ -126,6 +126,9 @@ bool ViewController::storeAccount(
   if (std::find(users_.begin(), users_.end(), username) != users_.end())
     return false;
 
+  if (users_.size() >= common::maxUsers)
+    return false;
+
   auto err = accountOperation(
       [&](std::vector<std::string> &users, std::vector<uint8_t> &hashes,
           std::vector<uint8_t> &roles)

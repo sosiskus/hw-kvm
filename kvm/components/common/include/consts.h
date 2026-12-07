@@ -45,6 +45,9 @@ inline constexpr std::string_view nvsAuthUser = "auth_user";
 inline constexpr std::string_view nvsAuthRole = "auth_role";
 inline constexpr std::string_view nvsAuthHash = "auth_hash";
 
+// max accounts, admin included
+inline constexpr size_t maxUsers = 32;
+
 // default AP credentials
 inline constexpr std::string_view defaultApSsid = "KVM-AP";
 inline constexpr std::string_view defaultApPass = "12345678";
