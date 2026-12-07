@@ -97,13 +97,6 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
 
   const auto role = ViewController::get().getRole(token);
 
-  if (role == ViewController::Role::ADMIN)
-  {
-    // TODO: Add admin view
-    httpd_resp_set_type(req, "text/plain");
-    return httpd_resp_sendstr(req, "admin view");
-  }
-
   if (httpd_resp_send(req, main_page.data(), HTTPD_RESP_USE_STRLEN) != ESP_OK)
   {
     ESP_LOGE("HttpServer::main_page_get_handler", "Error sending main page");

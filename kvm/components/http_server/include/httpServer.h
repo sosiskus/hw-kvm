@@ -205,7 +205,16 @@ private:
     auto tok = ViewController::get().createSession(role);
     cookie_ = std::string(common::sidCookieName) + "=" + tok +
               "; Path=" + std::string(common::sidCookiePath) + "; HttpOnly; SameSite=Strict";
-    return httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str());
+    if (httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str()) != ESP_OK)
+      return ESP_FAIL;
+
+    // not HttpOnly: the page reads it to hide admin buttons
+    role_cookie_ = std::string(common::roleCookieName) + "=" +
+                   std::string(
+                       role == ViewController::Role::ADMIN ? common::roleCookieAdmin
+                                                           : common::roleCookieUser) +
+                   "; Path=" + std::string(common::sidCookiePath) + "; SameSite=Strict";
+    return httpd_resp_set_hdr(req, "Set-Cookie", role_cookie_.c_str());
   }
 
   std::string getToken(httpd_req_t *req)
@@ -223,6 +232,7 @@ private:
   std::atomic<bool> new_client_{false};
   httpd_handle_t server_ = nullptr;
   std::string cookie_;
+  std::string role_cookie_;
   std::atomic<std::string_view> connect_result_{common::statusPending};
   std::function<void(common::WiFiCreds, std::string, std::string)> post_config_callback_;
   std::function<void(common::WiFiCreds)> post_change_wifi_callback_;

@@ -5,6 +5,9 @@ const STACK_SIZE = 4096 * 8;
 const QUERY_MAX_LENGTH = 512;
 const SID_COOKIE_NAME = "sid";
 const SID_COOKIE_PATH = "/";
+const ROLE_COOKIE_NAME = "role";
+const ROLE_COOKIE_ADMIN = "admin";
+const ROLE_COOKIE_USER = "user";
 
 // web URI params
 const URI_PARAM_ERROR = "error";

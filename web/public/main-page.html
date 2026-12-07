@@ -86,7 +86,7 @@
                         </li>
                     </ul>
                 </li>
-                <li> <button id="settings-button">Settings</button>
+                <li class="admin-only"> <button id="settings-button">Settings</button>
                     <ul>
                         <li> <button onclick="document.getElementById('name-dialog').showModal()">Change Name</button>
                         </li>
@@ -94,9 +94,8 @@
                         </li>
                     </ul>
                 </li>
-                <li>
-                    <!-- <button id="admin-view" href="/admin">Admin View</button> -->
-                     <button><a id="admin-view" href="/admin">Admin View</a></button>
+                <li class="admin-only">
+                    <button><a id="admin-view" href="/admin">Admin View</a></button>
                 </li>
                 <li> <button id="logout-button">Logout</button>
                 </li>
@@ -135,6 +134,10 @@
     <script src="consts.js"></script>
     <script>
         showErrorMessage('error-message');
+
+        // remove non admin buttons in case of regular user
+        if (!document.cookie.split("; ").includes(`${ROLE_COOKIE_NAME}=${ROLE_COOKIE_ADMIN}`))
+            document.querySelectorAll(".admin-only").forEach(e => e.remove());
 
         const canvas = document.getElementById("screen");
         const ctx = canvas.getContext("2d");

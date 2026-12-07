@@ -60,6 +60,10 @@ static inline constexpr int stackSize = 4096 * 8;
 inline constexpr int queryMaxLength = 512;
 inline constexpr std::string_view sidCookieName = "sid";
 inline constexpr std::string_view sidCookiePath = "/";
+// role cookie, to hide buttons in JS
+inline constexpr std::string_view roleCookieName = "role";
+inline constexpr std::string_view roleCookieAdmin = "admin";
+inline constexpr std::string_view roleCookieUser = "user";
 
 // web uri params
 inline constexpr std::string_view uriParamError = "error";
