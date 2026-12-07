@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KVM - Admin</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/mvp.css">
+    <style>
+        a {
+            color: inherit !important;
+            text-decoration: none;
+        }
+
+        header {
+            padding-top: 0;
+            padding-bottom: 0;
+            max-width: none;
+        }
+
+        main {
+            padding-top: 0;
+            max-width: none;
+        }
+        #error-message {
+            color: #b42318;
+        }
+    </style>
+
+</head>
+
+<body>
+
+    <header>
+        <nav>
+            <h2>KVM Admin</h2>
+            <ul>
+                <li><button><a href="/">Back to User View</a></button></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <section>
+            <!-- <h2>Users</h2> -->
+            <button id="add-user-button">Add User</button>
+            <aside id="error-message" role="alert" hidden></aside>
+        </section>
+        <section>
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Username</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="users-list"></tbody>
+            </table>
+        </section>
+    </main>
+
+    <dialog id="add-dialog">
+        <form id="add-form">
+            <h2>Add User</h2>
+
+            <label>
+                Username
+                <input name="username" required minlength="3" maxlength="32" autocomplete="off">
+            </label>
+
+            <label>
+                Password
+                <input name="password" type="password" required minlength="8" autocomplete="new-password">
+            </label>
+
+            <label>
+                Role: User
+            </label>
+
+            <button type="submit">Create User</button>
+            <button type="button" class="delete" id="cancel-button">
+                Cancel
+            </button>
+        </form>
+    </dialog>
+
+
+    <script>
+        showErrorMessage('error-message');
+
+        let users = [];
+
+        // GET /api/users
+        fetch("/api/users")
+            .then(response => response.json())
+            .then(data => {
+                users = data.users;
+                renderUsers();
+            })
+            .catch(error => {
+                console.error("Error fetching users:", error);
+            });
+
+        const usersList = document.getElementById("users-list");
+        const dialog = document.getElementById("add-dialog");
+        const form = document.getElementById("add-form");
+
+        function renderUsers() {
+            usersList.replaceChildren();
+
+            users.forEach(username => {
+                const row = usersList.insertRow();
+
+                row.insertCell().textContent = username;
+
+                const actions = row.insertCell();
+                const button = document.createElement("button");
+
+                button.className = "delete";
+                button.textContent = "Delete";
+                button.onclick = () => deleteUser(username);
+
+                actions.appendChild(button);
+            });
+
+            if (users.length === 0) {
+                const row = usersList.insertRow();
+                const cell = row.insertCell();
+
+                cell.colSpan = 2;
+                cell.textContent = "No users found.";
+            }
+        }
+
+        function addUser(username, password) {
+            if (users.includes(username)) {
+                alert("Username already exists!");
+                return false;
+            }
+
+            // POST /api/users
+            fetch("/api/users", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ username, password })
+            });
+
+            users.push(username);
+            renderUsers();
+
+            return true;
+        }
+
+        function deleteUser(username) {
+            if (!users.includes(username)) return;
+
+            if (!confirm(`Delete user "${username}"?`))
+                return;
+
+            // DELETE /api/users/:username
+            fetch(`/api/users/${username}`, {
+                method: "DELETE"
+            });
+
+            users = users.filter(user => user !== username);
+            renderUsers();
+        }
+
+        document.getElementById("add-user-button").onclick = () => {
+            dialog.showModal();
+        };
+
+        document.getElementById("cancel-button").onclick = () => {
+            dialog.close();
+        };
+
+        form.addEventListener("submit", event => {
+            event.preventDefault();
+
+            const data = new FormData(form);
+
+            const success = addUser(
+                data.get("username").trim(),
+                data.get("password")
+            );
+
+            if (success) {
+                form.reset();
+                dialog.close();
+            }
+        });
+
+        renderUsers();
+    </script>
+
+
+</body>
+
+</html>

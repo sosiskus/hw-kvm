@@ -53,6 +53,11 @@
         #error-message {
             color: #b42318;
         }
+
+        a {
+            color: inherit !important;
+            text-decoration: none;
+        }
     </style>
 </head>
 
@@ -88,6 +93,10 @@
                         <li> <button onclick="document.getElementById('wifi-dialog').showModal()">Change WiFi</button>
                         </li>
                     </ul>
+                </li>
+                <li>
+                    <!-- <button id="admin-view" href="/admin">Admin View</button> -->
+                     <button><a id="admin-view" href="/admin">Admin View</a></button>
                 </li>
                 <li> <button id="logout-button">Logout</button>
                 </li>

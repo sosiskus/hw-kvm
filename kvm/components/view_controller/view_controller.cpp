@@ -28,11 +28,54 @@ bool ViewController::storeAccount(
   if (hash_str.size() != hash_len)
     return false;
 
-  if (nvs.save(common::nvsAuthUser.data(), username) != ESP_OK)
+  // read array from nvs to users_
+  auto [users, err] = nvs.loadStringsArray(common::nvsAuthUser.data(), {});
+  if (err != ESP_OK)
+  {
+    users_.clear();
     return false;
-  if (nvs.save<hash_len>(common::nvsAuthHash.data(), hash_str) != ESP_OK)
+  }
+  users_ = std::move(users);
+
+  // read array from nvs to users_hash_
+  auto [hashes, err2] = nvs.loadBytes(common::nvsAuthHash.data(), {});
+  if (err2 != ESP_OK || hashes.size() % hash_len != 0 || hashes.size() / hash_len != users_.size())
+  {
+    users_hash_.clear();
     return false;
-  if (nvs.save(common::nvsAuthRole.data(), (int64_t)role) != ESP_OK)
+  }
+  users_hash_.clear();
+
+  // read role from nvs to users_roles_
+  auto [roles, err3] = nvs.loadBytes(common::nvsAuthRole.data(), {});
+  if (err3 != ESP_OK || roles.size() != users_.size())
+  {
+    users_roles_.clear();
+    return false;
+  }
+  users_roles_ = std::move(roles);
+
+  // check if hash to add already exists
+  for (size_t i = 0; i < hashes.size(); i += hash_len)
+  {
+    if (std::equal(hash_str.begin(), hash_str.end(), hashes.begin() + i))
+      return false;
+  }
+
+  // if user already exists, abort
+  if (auto it = std::find(users_.begin(), users_.end(), username); it != users_.end())
+    return false;
+
+  // append new user if not already present
+  users_.push_back(username);
+  users_hash_.insert(users_hash_.end(), hash_str.begin(), hash_str.end());
+  users_roles_.push_back(role);
+
+  // save to nvs
+  err = nvs.save(common::nvsAuthUser.data(), users_);
+  err2 = nvs.save(common::nvsAuthHash.data(), users_hash_);
+  err3 = nvs.save(common::nvsAuthRole.data(), users_roles_);
+  if (err != ESP_OK || err2 != ESP_OK || err3 != ESP_OK)
     return false;
 
   return nvs.flush() == ESP_OK;
@@ -65,4 +108,61 @@ ViewController::checkLogin(const std::string &username, const std::string &passw
     return Role::NONE;
 
   return static_cast<Role>(role);
+}
+
+std::vector<std::string> ViewController::getAllUsers(const std::string &token)
+{
+  // check once again for ADMIN role
+  if (!roleGuard(
+          token, Role::ADMIN, []() { ESP_LOGW("ViewController", "getAllUsers: unallowed"); }))
+    return {};
+
+  if (!nvs_)
+    return {};
+
+  auto &nvs = *nvs_;
+  auto [users, err] = nvs.loadStringsArray(common::nvsAuthUser.data());
+  if (err != ESP_OK)
+    return {};
+
+  return users;
+}
+
+bool ViewController::removeAccount(const std::string &token, const std::string &username)
+{
+  // role guard just in cas
+  if (!roleGuard(
+          token, Role::ADMIN, []() { ESP_LOGW("ViewController", "removeAccount: unallowed"); }))
+    return false;
+
+  if (!nvs_)
+    return false;
+
+  auto &nvs = *nvs_;
+
+  auto [users, e1] = nvs.loadStringsArray(common::nvsAuthUser.data());
+  auto [users_hash, e2] = nvs.loadBytes(common::nvsAuthHash.data());
+  auto [users_roles, e3] = nvs.loadBytes(common::nvsAuthRole.data());
+
+  if (e1 != ESP_OK || e2 != ESP_OK || e3 != ESP_OK)
+    return false;
+
+  auto it = std::find(users.begin(), users.end(), username);
+  if (it == users.end())
+    return false; // user not found
+
+  size_t index = std::distance(users.begin(), it);
+  users.erase(it);
+  users_hash.erase(
+      users_hash.begin() + index * hash_len, users_hash.begin() + (index + 1) * hash_len);
+  users_roles.erase(users_roles.begin() + index);
+
+  auto err1 = nvs.save(common::nvsAuthUser.data(), users);
+  auto err2 = nvs.save(common::nvsAuthHash.data(), users_hash);
+  auto err3 = nvs.save(common::nvsAuthRole.data(), users_roles);
+
+  if (err1 != ESP_OK || err2 != ESP_OK || err3 != ESP_OK)
+    return false;
+
+  return nvs.flush() == ESP_OK;
 }

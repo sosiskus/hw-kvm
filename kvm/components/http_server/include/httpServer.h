@@ -234,11 +234,16 @@ private:
   static esp_err_t login_page_handler(httpd_req_t *req);
   static esp_err_t connect_page_handler(httpd_req_t *req);
   static esp_err_t connect_status_handler(httpd_req_t *req);
+  static esp_err_t get_users_handler(httpd_req_t *req);
 
   // HTTP POST handlers
   static esp_err_t first_config_post_handler(httpd_req_t *req);
   static esp_err_t login_post_handler(httpd_req_t *req);
   static esp_err_t change_wifi_post_handler(httpd_req_t *req);
+  static esp_err_t create_account_post_handler(httpd_req_t *req);
+
+  // HTTP DELETE handlers
+  static esp_err_t delete_account_handler(httpd_req_t *req);
 
   // websocket callbacks
   static esp_err_t video_websocket_connected(httpd_req_t *req);
@@ -305,6 +310,27 @@ private:
       .uri = common::uriChangeWiFi.data(),
       .method = HTTP_POST,
       .handler = change_wifi_post_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t get_users_ = {
+      .uri = common::uriGetUsers.data(),
+      .method = HTTP_GET,
+      .handler = get_users_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t delete_account_ = {
+      .uri = common::uriGetUsers.data(),
+      .method = HTTP_DELETE,
+      .handler = delete_account_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t create_account_post_ = {
+      .uri = common::uriGetUsers.data(),
+      .method = HTTP_POST,
+      .handler = create_account_post_handler,
       .user_ctx = this,
   };
 };

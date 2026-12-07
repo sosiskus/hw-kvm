@@ -116,6 +116,11 @@ public:
     feedSession(token);
     return true;
   }
+  
+  std::vector<std::string> getAllUsers(const std::string &token);
+
+  bool removeAccount(const std::string &token, const std::string &username);
+
 
 private:
   static constexpr int64_t sessionTimeoutUs = 15LL * 60 * 1000000; // 15 min of inactivity
@@ -129,4 +134,8 @@ private:
   std::unique_ptr<KeyValueStorage> nvs_ = nullptr;
   std::mutex session_mutex_;
   std::map<std::string, Session> sessions_;
+
+  std::vector<std::string> users_;
+  std::vector<uint8_t> users_hash_;
+  std::vector<uint8_t> users_roles_;
 };

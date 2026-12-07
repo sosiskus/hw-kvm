@@ -18,7 +18,6 @@
     return nullptr;                                                                                \
   }
 
-
 void HttpServer::decodeUri(char *decoded, const char *encoded, size_t len)
 {
   char a = 0;
@@ -90,8 +89,7 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
   // check if ADMIN or USER
   const auto token = httpServ->getToken(req);
   if (!ViewController::get().roleGuard(
-          token, ViewController::Role::ADMIN | ViewController::Role::USER,
-          [req, httpServ]()
+          token, ViewController::Role::ADMIN | ViewController::Role::USER, [req, httpServ]()
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 
@@ -196,7 +194,8 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
   return httpServ->redirect(req, common::uriMain.data());
 }
 
-esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req){
+esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req)
+{
   const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
 
   // body: wifi-name=...&wifi-pass=...
@@ -234,8 +233,7 @@ esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req){
     return httpServ->redirect_err(req, common::uriMain.data(), common::errEmpty.data());
 
   if (!httpServ->valid_wifi(wifi))
-    return httpServ->redirect_err(
-        req, common::uriMain.data(), common::errInvalidInput.data());
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errInvalidInput.data());
 
   httpServ->set_connect_status(common::statusPending);
   if (httpServ->post_change_wifi_callback_)
@@ -244,7 +242,6 @@ esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req){
   // the /connect page polls /connect-status for the result
   return httpServ->redirect(req, common::uriConnect.data());
 }
-
 
 esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
 {
@@ -303,9 +300,9 @@ esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
   if (admin_pass != admin_pass2)
     return httpServ->redirect_err(req, common::uriMain.data(), common::errMismatch.data());
 
-  if (!httpServ->valid_wifi(wifi) || !httpServ->valid_user(admin_user) || admin_pass.size() < 8 || admin_pass.size() > 64)
-    return httpServ->redirect_err(
-        req, common::uriMain.data(), common::errInvalidInput.data());
+  if (!httpServ->valid_wifi(wifi) || !httpServ->valid_user(admin_user) || admin_pass.size() < 8 ||
+      admin_pass.size() > 64)
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errInvalidInput.data());
 
   // store account
   if (!ViewController::get().storeAccount(admin_user, admin_pass, ViewController::Role::ADMIN))
@@ -346,4 +343,108 @@ esp_err_t HttpServer::video_websocket_handler(httpd_req_t *req)
 {
   // we dont expect any messages from the client
   return ESP_OK;
+}
+
+esp_err_t HttpServer::get_users_handler(httpd_req_t *req)
+{
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // check if ADMIN
+  const auto token = httpServ->getToken(req);
+  if (!ViewController::get().roleGuard(
+          token, ViewController::Role::ADMIN, [req, httpServ]()
+          { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
+    return ESP_OK;
+
+  const auto users = ViewController::get().getAllUsers(token);
+  std::string json = "{\"users\":[";
+  for (size_t i = 0; i < users.size(); i++)
+  {
+    json += "\"" + users[i] + "\"";
+    if (i < users.size() - 1)
+      json += ",";
+  }
+  json += "]}";
+
+  httpd_resp_set_type(req, "application/json");
+  return httpd_resp_send(req, json.c_str(), json.size());
+}
+
+esp_err_t HttpServer::create_account_post_handler(httpd_req_t *req)
+{
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // check if ADMIN
+  const auto token = httpServ->getToken(req);
+  if (!ViewController::get().roleGuard(
+          token, ViewController::Role::ADMIN, [req, httpServ]()
+          { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
+    return ESP_OK;
+
+  // body: username=...&password=...
+  char buf[common::queryMaxLength * 2];
+  if (req->content_len >= sizeof(buf))
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Request too long");
+
+  size_t received = 0;
+  while (received < req->content_len)
+  {
+    const int ret = httpd_req_recv(req, buf + received, req->content_len - received);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT)
+      continue;
+    if (ret <= 0)
+      return ESP_FAIL;
+    received += ret;
+  }
+  buf[received] = '\0';
+
+  std::string username, password;
+
+  char param[common::queryMaxLength], dec_param[common::queryMaxLength] = {0};
+  if (httpd_query_key_value(buf, common::uriPostUsername.data(), param, sizeof(param)) == ESP_OK)
+  {
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
+    username = dec_param;
+  }
+  if (httpd_query_key_value(buf, common::uriPostPassword.data(), param, sizeof(param)) == ESP_OK)
+  {
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
+    password = dec_param;
+  }
+
+  if (username.empty() || password.empty())
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errEmpty.data());
+
+  if (!httpServ->valid_user(username) || password.size() < 8 || password.size() > 64)
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errInvalidInput.data());
+
+  if (!ViewController::get().storeAccount(username, password, ViewController::Role::USER))
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errStoreFailed.data());
+
+  return httpServ->redirect(req, common::uriMain.data());
+}
+
+esp_err_t HttpServer::delete_account_handler(httpd_req_t *req)
+{
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // check if ADMIN
+  const auto token = httpServ->getToken(req);
+  if (!ViewController::get().roleGuard(
+          token, ViewController::Role::ADMIN, [req, httpServ]()
+          { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
+    return ESP_OK;
+
+  const char *username = req->uri + strlen(common::uriGetUsers.data()) + 1; // +1 for the slash
+
+  char dec_username[common::queryMaxLength] = {0};
+  httpServ->decodeUri(dec_username, username, strlen(username));
+
+  std::string username_str = dec_username;
+
+  // remove the user from the list
+  if (!ViewController::get().removeAccount(token, username_str))
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errStoreFailed.data());
+
+  return httpServ->redirect(req, common::uriMain.data());
 }

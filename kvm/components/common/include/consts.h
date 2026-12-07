@@ -80,6 +80,9 @@ inline constexpr std::string_view uriConnect = "/connect";
 inline constexpr std::string_view uriConnectStatus = "/connect-status";
 inline constexpr std::string_view uriChangeWiFi = "/change-wifi";
 
+// web api uri
+inline constexpr std::string_view uriGetUsers = "/api/users";
+
 // web errors
 inline constexpr std::string_view errInvalidCreds = "invalid";
 inline constexpr std::string_view errUnallowed = "unallowed";
