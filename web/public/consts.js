@@ -26,6 +26,7 @@ const URI_VIDEO_WS = "/ws";
 const URI_MAIN = "/";
 const URI_CONNECT = "/connect";
 const URI_CONNECT_STATUS = "/connect-status";
+const URI_ADMIN = "/admin";
 
 // web errors
 const ERR_INVALID_CREDS = "invalid";

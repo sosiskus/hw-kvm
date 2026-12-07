@@ -65,6 +65,10 @@ httpd_handle_t HttpServer::start_main_server()
   REGISTER_URI_HANDLER(video_websocket_);
   REGISTER_URI_HANDLER(login_post_);
   REGISTER_URI_HANDLER(change_wifi_post_);
+  REGISTER_URI_HANDLER(admin_page_);
+  REGISTER_URI_HANDLER(get_users_);
+  REGISTER_URI_HANDLER(create_account_post_);
+  REGISTER_URI_HANDLER(delete_account_);
   REGISTER_URI_HANDLER(connect_page_);
   REGISTER_URI_HANDLER(connect_status_);
 
@@ -95,8 +99,6 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 
-  const auto role = ViewController::get().getRole(token);
-
   if (httpd_resp_send(req, main_page.data(), HTTPD_RESP_USE_STRLEN) != ESP_OK)
   {
     ESP_LOGE("HttpServer::main_page_get_handler", "Error sending main page");
@@ -104,6 +106,20 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
   }
 
   return ESP_OK;
+}
+
+esp_err_t HttpServer::admin_page_handler(httpd_req_t *req)
+{
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // check if ADMIN
+  if (!ViewController::get().roleGuard(
+          httpServ->getToken(req), ViewController::Role::ADMIN,
+          [req, httpServ]()
+          { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
+    return ESP_OK;
+
+  return httpd_resp_send(req, admin_main_page.data(), HTTPD_RESP_USE_STRLEN);
 }
 
 esp_err_t HttpServer::first_config_handler(httpd_req_t *req)

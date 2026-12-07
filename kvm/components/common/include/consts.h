@@ -83,9 +83,11 @@ inline constexpr std::string_view uriMain = "/";
 inline constexpr std::string_view uriConnect = "/connect";
 inline constexpr std::string_view uriConnectStatus = "/connect-status";
 inline constexpr std::string_view uriChangeWiFi = "/change-wifi";
+inline constexpr std::string_view uriAdmin = "/admin";
 
 // web api uri
 inline constexpr std::string_view uriGetUsers = "/api/users";
+inline constexpr std::string_view uriDeleteUser = "/api/users/*";
 
 // web errors
 inline constexpr std::string_view errInvalidCreds = "invalid";

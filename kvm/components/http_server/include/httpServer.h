@@ -32,6 +32,7 @@ public:
     config.stack_size = common::stackSize;
     config.lru_purge_enable = true; // auto cleanup of old connections when max clients reached
     config.max_uri_handlers = common::maxUriHandlers;
+    config.uri_match_fn = httpd_uri_match_wildcard; // for DELETE /api/users/*
 
     // Start the httpd server
     ESP_LOGI("HttpServer::start_server", "Starting server on port: '%d'", config.server_port);
@@ -152,6 +153,7 @@ public:
 
 private:
   static const std::string_view main_page;
+  static const std::string_view admin_main_page;
   static const std::string_view first_config_page;
   static const std::string_view login_page;
   static const std::string_view connect_page;
@@ -239,6 +241,7 @@ private:
 
   // HTTP GET handlers
   static esp_err_t main_page_get_handler(httpd_req_t *req);
+  static esp_err_t admin_page_handler(httpd_req_t *req);
   static esp_err_t video_websocket_handler(httpd_req_t *req);
   static esp_err_t first_config_handler(httpd_req_t *req);
   static esp_err_t login_page_handler(httpd_req_t *req);
@@ -271,6 +274,13 @@ private:
       .uri = common::uriMain.data(),
       .method = HTTP_GET,
       .handler = main_page_get_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t admin_page_ = {
+      .uri = common::uriAdmin.data(),
+      .method = HTTP_GET,
+      .handler = admin_page_handler,
       .user_ctx = this,
   };
 
@@ -331,7 +341,7 @@ private:
   };
 
   httpd_uri_t delete_account_ = {
-      .uri = common::uriGetUsers.data(),
+      .uri = common::uriDeleteUser.data(),
       .method = HTTP_DELETE,
       .handler = delete_account_handler,
       .user_ctx = this,
