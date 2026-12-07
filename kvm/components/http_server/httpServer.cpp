@@ -65,6 +65,8 @@ httpd_handle_t HttpServer::start_main_server()
   REGISTER_URI_HANDLER(video_websocket_);
   REGISTER_URI_HANDLER(login_post_);
   REGISTER_URI_HANDLER(change_wifi_post_);
+  REGISTER_URI_HANDLER(connect_page_);
+  REGISTER_URI_HANDLER(connect_status_);
 
   return server_;
 }
@@ -197,6 +199,13 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
 esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req)
 {
   const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // check if ADMIN
+  if (!ViewController::get().roleGuard(
+          httpServ->getToken(req), ViewController::Role::ADMIN,
+          [req, httpServ]()
+          { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
+    return ESP_OK;
 
   // body: wifi-name=...&wifi-pass=...
   char buf[common::queryMaxLength * 2];

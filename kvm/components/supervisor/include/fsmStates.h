@@ -162,16 +162,19 @@ struct stWiFiConnectI : SupervisorStatesArg<common::WiFiCreds>
             "SupervisorStates", "Failed to save WiFi credentials to NVS:%s", esp_err_to_name(err));
     }
 
+    su.getHttpServer().set_connect_status(common::statusSuccess);
     transit<stStreaming>();
   }
 
   void react(FAIL const &s) override
   {
+    su.getHttpServer().set_connect_status(common::errWiFiConnect);
     transit<stRiseAP>(true); // AP + search
   }
 
   void react(WRONG_CREDENTIALS const &s) override
   {
+    su.getHttpServer().set_connect_status(common::errWiFiConnect);
     transit<stRiseAP>(false); // AP only
   }
 
@@ -262,6 +265,11 @@ struct stStreaming : SupervisorStates
   void react(STA_DISCONNECTED const &s) override
   {
     transit<stWifiLost>();
+  }
+
+  void react(STA_GOT_CREDENTIALS const &s) override
+  {
+    transit<stWiFiConnect>(s.creds);
   }
 
   void entry() override
