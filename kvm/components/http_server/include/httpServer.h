@@ -210,7 +210,7 @@ private:
     if (httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str()) != ESP_OK)
       return ESP_FAIL;
 
-    // not HttpOnly: the page reads it to hide admin buttons
+    // NO HttpOnly, cos JS needs to read it
     role_cookie_ = std::string(common::roleCookieName) + "=" +
                    std::string(
                        role == ViewController::Role::ADMIN ? common::roleCookieAdmin

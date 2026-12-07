@@ -195,11 +195,9 @@ struct stRiseAPI : SupervisorStatesArg<bool>
 {
   void react(SUCCESS const &s) override
   {
+    // wrong wifi pass, no search, rise ap and wait for new creds
     if (search_)
       transit<stWifiSearch>();
-    else
-      printf("TODO");
-    // else jus waits for new creds via the web page, no scanning
   }
 
   // AP did not start, try again
