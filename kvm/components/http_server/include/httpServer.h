@@ -229,9 +229,9 @@ private:
     return redirect(req, redirect_uri);
   }
 
-  esp_err_t setToken(httpd_req_t *req, ViewController::Role role)
+  esp_err_t setToken(httpd_req_t *req, const std::string &username, ViewController::Role role)
   {
-    auto tok = ViewController::get().createSession(role);
+    auto tok = ViewController::get().createSession(username, role);
     cookie_ = std::string(common::sidCookieName) + "=" + tok +
               "; Path=" + std::string(common::sidCookiePath) + "; HttpOnly; SameSite=Strict";
     if (httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str()) != ESP_OK)

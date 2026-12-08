@@ -30,6 +30,7 @@ public:
 
   struct Session
   {
+    std::string username;
     Role role;
     int64_t expires_at_us;
   };
@@ -40,7 +41,7 @@ public:
     return instance;
   }
 
-  std::string createSession(Role role)
+  std::string createSession(const std::string &username, Role role)
   {
     clearExpiredSessions();
 
@@ -51,9 +52,28 @@ public:
     snprintf(token, sizeof(token), "%08x%08x%08x%08x", rnd[0], rnd[1], rnd[2], rnd[3]);
 
     std::lock_guard lock(session_mutex_);
-    sessions_[token] = {role, esp_timer_get_time() + sessionTimeoutUs};
+    sessions_[token] = {username, role, esp_timer_get_time() + sessionTimeoutUs};
 
     return token;
+  }
+
+  // revoke this usser sessions
+  // returns the revoked tokens
+  std::vector<std::string> revokeSessions(const std::string &username)
+  {
+    std::vector<std::string> tokens;
+    std::lock_guard lock(session_mutex_);
+    for (auto it = sessions_.begin(); it != sessions_.end();)
+    {
+      if (it->second.username == username)
+      {
+        tokens.push_back(it->first);
+        it = sessions_.erase(it);
+      }
+      else
+        it++;
+    }
+    return tokens;
   }
 
   void feedSession(const std::string &token)
@@ -128,7 +148,9 @@ public:
 
   std::vector<std::string> getAllUsers(const std::string &token);
 
-  bool removeAccount(const std::string &token, const std::string &username);
+  // remove account, run on_revoked for every token that was removed
+  bool removeAccount(
+      const std::string &token, const std::string &username, std::function<void(std::string)> on_revoked);
 
 private:
   static constexpr int64_t sessionTimeoutUs = 15LL * 60 * 1000000; // 15 min of inactivity

@@ -178,7 +178,8 @@ std::vector<std::string> ViewController::getAllUsers(const std::string &token)
   return users_;
 }
 
-bool ViewController::removeAccount(const std::string &token, const std::string &username)
+bool ViewController::removeAccount(
+    const std::string &token, const std::string &username, std::function<void(std::string)> on_revoked)
 {
   // role guard just in case
   if (!roleGuard(
@@ -188,27 +189,37 @@ bool ViewController::removeAccount(const std::string &token, const std::string &
   if (!nvs_)
     return false;
 
-  std::lock_guard lock(users_mutex_);
+  esp_err_t err;
+  {
+    std::lock_guard lock(users_mutex_);
 
-  const auto it = std::find(users_.begin(), users_.end(), username);
-  if (it == users_.end())
-    return false; // user not found
+    const auto it = std::find(users_.begin(), users_.end(), username);
+    if (it == users_.end())
+      return false; // user not found
 
-  const size_t index = std::distance(users_.begin(), it);
+    const size_t index = std::distance(users_.begin(), it);
 
-  // the admin account can not be deleted
-  if (users_roles_[index] == Role::ADMIN)
+    // the admin account can not be deleted
+    if (users_roles_[index] == Role::ADMIN)
+      return false;
+
+    err = accountOperation(
+        [&](std::vector<std::string> &users, std::vector<uint8_t> &hashes,
+            std::vector<uint8_t> &roles)
+        {
+          users.erase(users.begin() + index);
+          hashes.erase(hashes.begin() + index * hash_len, hashes.begin() + (index + 1) * hash_len);
+          roles.erase(roles.begin() + index);
+        });
+  }
+
+  if (err != ESP_OK)
     return false;
 
-  auto err = accountOperation(
-      [&](std::vector<std::string> &users, std::vector<uint8_t> &hashes,
-          std::vector<uint8_t> &roles)
-      {
-        users.erase(users.begin() + index);
-        hashes.erase(hashes.begin() + index * hash_len, hashes.begin() + (index + 1) * hash_len);
-        roles.erase(roles.begin() + index);
-      });
+  // revoke all sessions for this user
+  auto revoked = revokeSessions(username);
+  for (const auto &t : revoked)
+    on_revoked(t);
 
-
-  return err == ESP_OK;
+  return true;
 }

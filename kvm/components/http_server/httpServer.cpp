@@ -115,8 +115,7 @@ esp_err_t HttpServer::admin_page_handler(httpd_req_t *req)
 
   // check if ADMIN
   if (!ViewController::get().roleGuard(
-          httpServ->getToken(req), ViewController::Role::ADMIN,
-          [req, httpServ]()
+          httpServ->getToken(req), ViewController::Role::ADMIN, [req, httpServ]()
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 
@@ -200,7 +199,7 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
     return httpServ->redirect_err(req, common::uriLogin.data(), common::errInvalidCreds.data());
   }
 
-  if (httpServ->setToken(req, role) != ESP_OK)
+  if (httpServ->setToken(req, username, role) != ESP_OK)
     return ESP_FAIL;
 
   return httpServ->redirect(req, common::uriMain.data());
@@ -215,8 +214,8 @@ esp_err_t HttpServer::logout_post_handler(httpd_req_t *req)
   ViewController::get().deleteSession(token);
 
   // expire both cookies
-  const std::string tail = std::string("=; Path=") + std::string(common::sidCookiePath) +
-                           "; Max-Age=0; SameSite=Strict";
+  const std::string tail =
+      std::string("=; Path=") + std::string(common::sidCookiePath) + "; Max-Age=0; SameSite=Strict";
   httpServ->cookie_ = std::string(common::sidCookieName) + tail + "; HttpOnly";
   httpServ->role_cookie_ = std::string(common::roleCookieName) + tail;
   httpd_resp_set_hdr(req, "Set-Cookie", httpServ->cookie_.c_str());
@@ -231,8 +230,7 @@ esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req)
 
   // check if ADMIN
   if (!ViewController::get().roleGuard(
-          httpServ->getToken(req), ViewController::Role::ADMIN,
-          [req, httpServ]()
+          httpServ->getToken(req), ViewController::Role::ADMIN, [req, httpServ]()
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 
@@ -474,8 +472,9 @@ esp_err_t HttpServer::delete_account_handler(httpd_req_t *req)
 
   std::string username_str = dec_username;
 
-  // remove the user from the list
-  if (!ViewController::get().removeAccount(token, username_str))
+  // remove the user account
+  if (!ViewController::get().removeAccount(
+          token, username_str, [&httpServ](std::string t) { httpServ->close_clients(t); }))
     return httpServ->redirect_err(req, common::uriAdmin.data(), common::errStoreFailed.data());
 
   return httpServ->redirect(req, common::uriAdmin.data());
