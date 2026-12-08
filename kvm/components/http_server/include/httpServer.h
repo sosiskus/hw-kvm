@@ -32,7 +32,6 @@ public:
     httpd_handle_t server = nullptr;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = common::stackSize;
-    config.lru_purge_enable = true; // auto cleanup of old connections when max clients reached
     config.max_uri_handlers = common::maxUriHandlers;
     config.uri_match_fn = httpd_uri_match_wildcard; // for DELETE /api/users/*
 

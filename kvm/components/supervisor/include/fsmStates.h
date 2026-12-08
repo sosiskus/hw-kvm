@@ -125,6 +125,12 @@ struct stWifiLost : SupervisorStates
     su.wifiScanOnce();
   }
 
+  // new creds via the AP page
+  void react(STA_GOT_CREDENTIALS const &s) override
+  {
+    transit<stWiFiConnect>(s.creds);
+  }
+
   // AP did not start, try again
   void react(FAIL const &s) override
   {
