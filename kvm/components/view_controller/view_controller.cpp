@@ -113,7 +113,7 @@ esp_err_t ViewController::saveAccounts(
 }
 
 bool ViewController::storeAccount(
-    const std::string &username, const std::string &password, ViewController::Role role)
+    const std::string &username, const std::string &password, SessionManager::Role role)
 {
   if (!nvs_)
     return false;
@@ -141,7 +141,7 @@ bool ViewController::storeAccount(
   return err == ESP_OK;
 }
 
-ViewController::Role
+SessionManager::Role
 ViewController::checkLogin(const std::string &username, const std::string &password)
 {
   const auto got = hash(password);
@@ -150,7 +150,7 @@ ViewController::checkLogin(const std::string &username, const std::string &passw
 
   const auto it = std::find(users_.begin(), users_.end(), username);
   if (it == users_.end())
-    return Role::NONE;
+    return SessionManager::Role::NONE;
 
   const size_t index = std::distance(users_.begin(), it);
 
@@ -161,17 +161,17 @@ ViewController::checkLogin(const std::string &username, const std::string &passw
   for (size_t i = 0; i < hash_len; i++)
     diff |= got[i] ^ expected[i];
 
-  if (diff != 0 || users_roles_[index] > Role::USER)
-    return Role::NONE;
+  if (diff != 0 || users_roles_[index] > SessionManager::Role::USER)
+    return SessionManager::Role::NONE;
 
-  return static_cast<Role>(users_roles_[index]);
+  return static_cast<SessionManager::Role>(users_roles_[index]);
 }
 
 std::vector<std::string> ViewController::getAllUsers(const std::string &token)
 {
   // check once again for ADMIN role
   if (!roleGuard(
-          token, Role::ADMIN, []() { ESP_LOGW("ViewController", "getAllUsers: unallowed"); }))
+          token, SessionManager::Role::ADMIN, []() { ESP_LOGW("ViewController", "getAllUsers: unallowed"); }))
     return {};
 
   std::lock_guard lock(users_mutex_);
@@ -183,7 +183,7 @@ bool ViewController::removeAccount(
 {
   // role guard just in case
   if (!roleGuard(
-          token, Role::ADMIN, []() { ESP_LOGW("ViewController", "removeAccount: unallowed"); }))
+          token, SessionManager::Role::ADMIN, []() { ESP_LOGW("ViewController", "removeAccount: unallowed"); }))
     return false;
 
   if (!nvs_)
@@ -200,7 +200,7 @@ bool ViewController::removeAccount(
     const size_t index = std::distance(users_.begin(), it);
 
     // the admin account can not be deleted
-    if (users_roles_[index] == Role::ADMIN)
+    if (users_roles_[index] == SessionManager::Role::ADMIN)
       return false;
 
     err = accountOperation(
@@ -217,7 +217,7 @@ bool ViewController::removeAccount(
     return false;
 
   // revoke all sessions for this user
-  auto revoked = revokeSessions(username);
+  auto revoked = SessionManager::get().revokeSessions(username);
   for (const auto &t : revoked)
     on_revoked(t);
 

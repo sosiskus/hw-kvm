@@ -73,7 +73,7 @@ struct stFirstConfig : SupervisorStates
 
     // save admin user/pass to NVS
     if (!ViewController::get().storeAccount(
-            s.admin_user, s.admin_pass, ViewController::Role::ADMIN))
+            s.admin_user, s.admin_pass, SessionManager::Role::ADMIN))
     {
       su.getHttpServer().set_connect_status(common::errStoreFailed);
       return;

@@ -96,7 +96,7 @@ esp_err_t HttpServer::main_page_get_handler(httpd_req_t *req)
   // check if ADMIN or USER
   const auto token = httpServ->getToken(req);
   if (!ViewController::get().roleGuard(
-          token, ViewController::Role::ADMIN | ViewController::Role::USER, [req, httpServ]()
+          token, SessionManager::Role::ADMIN | SessionManager::Role::USER, [req, httpServ]()
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 
@@ -115,7 +115,7 @@ esp_err_t HttpServer::admin_page_handler(httpd_req_t *req)
 
   // check if ADMIN
   if (!ViewController::get().roleGuard(
-          httpServ->getToken(req), ViewController::Role::ADMIN, [req, httpServ]()
+          httpServ->getToken(req), SessionManager::Role::ADMIN, [req, httpServ]()
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 
@@ -194,7 +194,7 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
   }
 
   const auto role = ViewController::get().checkLogin(username, password);
-  if (role == ViewController::Role::NONE)
+  if (role == SessionManager::Role::NONE)
   {
     return httpServ->redirect_err(req, common::uriLogin.data(), common::errInvalidCreds.data());
   }
@@ -211,7 +211,7 @@ esp_err_t HttpServer::logout_post_handler(httpd_req_t *req)
 
   const auto token = httpServ->getToken(req);
   httpServ->close_clients(token);
-  ViewController::get().deleteSession(token);
+  SessionManager::get().deleteSession(token);
 
   // expire both cookies
   const std::string tail =
@@ -230,7 +230,7 @@ esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req)
 
   // check if ADMIN
   if (!ViewController::get().roleGuard(
-          httpServ->getToken(req), ViewController::Role::ADMIN, [req, httpServ]()
+          httpServ->getToken(req), SessionManager::Role::ADMIN, [req, httpServ]()
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 
@@ -355,7 +355,7 @@ esp_err_t HttpServer::video_websocket_connected(httpd_req_t *req)
 
   // check if ADMIN or USER
   const auto token = self.getToken(req);
-  if (ViewController::get().getRole(token) == ViewController::Role::NONE)
+  if (SessionManager::get().getRole(token) == SessionManager::Role::NONE)
     return ESP_FAIL;
 
   const int fd = httpd_req_to_sockfd(req);
@@ -412,7 +412,7 @@ esp_err_t HttpServer::get_users_handler(httpd_req_t *req)
   // check if ADMIN
   const auto token = httpServ->getToken(req);
   if (!ViewController::get().roleGuard(
-          token, ViewController::Role::ADMIN, [req, httpServ]()
+          token, SessionManager::Role::ADMIN, [req, httpServ]()
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 
@@ -437,7 +437,7 @@ esp_err_t HttpServer::create_account_post_handler(httpd_req_t *req)
   // check if ADMIN
   const auto token = httpServ->getToken(req);
   if (!ViewController::get().roleGuard(
-          token, ViewController::Role::ADMIN, [req, httpServ]()
+          token, SessionManager::Role::ADMIN, [req, httpServ]()
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 
@@ -478,7 +478,7 @@ esp_err_t HttpServer::create_account_post_handler(httpd_req_t *req)
   if (!httpServ->valid_user(username) || password.size() < 8 || password.size() > 64)
     return httpServ->redirect_err(req, common::uriAdmin.data(), common::errInvalidInput.data());
 
-  if (!ViewController::get().storeAccount(username, password, ViewController::Role::USER))
+  if (!ViewController::get().storeAccount(username, password, SessionManager::Role::USER))
     return httpServ->redirect_err(req, common::uriAdmin.data(), common::errStoreFailed.data());
 
   return httpServ->redirect(req, common::uriAdmin.data());
@@ -491,7 +491,7 @@ esp_err_t HttpServer::delete_account_handler(httpd_req_t *req)
   // check if ADMIN
   const auto token = httpServ->getToken(req);
   if (!ViewController::get().roleGuard(
-          token, ViewController::Role::ADMIN, [req, httpServ]()
+          token, SessionManager::Role::ADMIN, [req, httpServ]()
           { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
     return ESP_OK;
 

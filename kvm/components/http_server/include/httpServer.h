@@ -14,6 +14,7 @@
 
 #include "common.h"
 #include "consts.h"
+#include "sessions.h"
 #include "view_controller.h"
 
 class HttpServer
@@ -228,9 +229,9 @@ private:
     return redirect(req, redirect_uri);
   }
 
-  esp_err_t setToken(httpd_req_t *req, const std::string &username, ViewController::Role role)
+  esp_err_t setToken(httpd_req_t *req, const std::string &username, SessionManager::Role role)
   {
-    auto tok = ViewController::get().createSession(username, role);
+    auto tok = SessionManager::get().createSession(username, role);
     cookie_ = std::string(common::sidCookieName) + "=" + tok +
               "; Path=" + std::string(common::sidCookiePath) + "; HttpOnly; SameSite=Strict";
     if (httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str()) != ESP_OK)
@@ -239,7 +240,7 @@ private:
     // NO HttpOnly, cos JS needs to read it
     role_cookie_ = std::string(common::roleCookieName) + "=" +
                    std::string(
-                       role == ViewController::Role::ADMIN ? common::roleCookieAdmin
+                       role == SessionManager::Role::ADMIN ? common::roleCookieAdmin
                                                            : common::roleCookieUser) +
                    "; Path=" + std::string(common::sidCookiePath) + "; SameSite=Strict";
     return httpd_resp_set_hdr(req, "Set-Cookie", role_cookie_.c_str());
