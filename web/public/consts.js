@@ -46,6 +46,8 @@ const CAPTURE_HEIGHT = 720;
 
 // websocket
 const WS_FULL_FRAME_ID = 0xFFFF;
+// websocket INFO
+const WS_MSG_PREFIX = "msg:";
 const TILE_SIZE = 16;
 const TILES_TOTAL = (CAPTURE_WIDTH / TILE_SIZE) * (CAPTURE_HEIGHT / TILE_SIZE);
 

@@ -224,15 +224,37 @@
         }
 
 
+        // draw info message on canvas and in status bar
+        function on_message(text) {
+            ctx.fillStyle = "#000";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "#fff";
+            ctx.font = `${Math.round(canvas.height / 18)}px sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+            status.textContent = text;
+        }
+
         function connect() {
             ws = new WebSocket(`ws://${location.host}/ws`);
             ws.binaryType = "arraybuffer";
 
             ws.onopen = () => { status.textContent = "Connected"; };
-            ws.onmessage = (event) => on_video(event.data);
+            ws.onmessage = (event) => {
+                // text frame with prefix is a message, binary frame is video
+                if (typeof event.data === "string") {
+                    if (event.data.startsWith(WS_MSG_PREFIX)) {
+                        on_message(event.data.slice(WS_MSG_PREFIX.length));
+                    }
+                    return;
+                }
+                on_video(event.data);
+            };
             ws.onclose = () => {
-                status.textContent = "Disconnected, retrying...";
-                setTimeout(connect, 1000);
+                if (!rejected)
+                    status.textContent = "Disconnected, retrying...";
+                setTimeout(connect, 3000);
             };
         }
 

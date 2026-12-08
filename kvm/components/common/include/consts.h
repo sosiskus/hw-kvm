@@ -108,6 +108,13 @@ inline constexpr std::string_view errInvalidInput = "invalid_input";
 inline constexpr std::string_view statusPending = "pending";
 inline constexpr std::string_view statusSuccess = "success";
 
+// max ws video viewers
+inline constexpr size_t maxViewers = 2;
+
+// ws INFO frame, [prefix][message]
+inline constexpr std::string_view wsMsgPrefix = "msg:";
+inline constexpr std::string_view wsMsgViewLimit = "View limit reached";
+
 // websocket message: [u16 count][u16 1st tile index][u16 2nd tile index]...[u16 lasttile
 // index][JPEG], little endian if count == 0xFFFF it means full frame was received
 inline constexpr uint16_t wsFullFrameId = 0xFFFF;

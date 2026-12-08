@@ -353,15 +353,45 @@ esp_err_t HttpServer::video_websocket_connected(httpd_req_t *req)
 {
   auto &self = *static_cast<HttpServer *>(req->user_ctx);
 
-  // no valid session: close the websocket
+  // check if ADMIN or USER
   const auto token = self.getToken(req);
   if (ViewController::get().getRole(token) == ViewController::Role::NONE)
     return ESP_FAIL;
 
   const int fd = httpd_req_to_sockfd(req);
+  bool limit_reached;
   {
     std::lock_guard lock(self.clients_mutex_);
-    self.websocket_client_fds_[fd] = token;
+
+    // remove any closed sockets from the list
+    for (auto it = self.websocket_client_fds_.begin(); it != self.websocket_client_fds_.end();)
+    {
+      if (httpd_ws_get_fd_info(self.server_, it->first) != HTTPD_WS_CLIENT_WEBSOCKET)
+        it = self.websocket_client_fds_.erase(it);
+      else
+        ++it;
+    }
+
+    // check if viewers limit reached
+    limit_reached = self.websocket_client_fds_.size() >= common::maxViewers;
+    if (!limit_reached)
+      self.websocket_client_fds_[fd] = token;
+  }
+
+  // if new limit reached, send INFO message
+  if (limit_reached)
+  {
+    const std::string msg = std::string(common::wsMsgPrefix) + std::string(common::wsMsgViewLimit);
+
+    httpd_ws_frame_t pkt = {};
+    pkt.type = HTTPD_WS_TYPE_TEXT;
+    pkt.payload = reinterpret_cast<uint8_t *>(const_cast<char *>(msg.data()));
+    pkt.len = msg.size();
+    
+    httpd_ws_send_frame(req, &pkt);
+
+    ESP_LOGW("HttpServer::video_websocket_connected", "viewer limit reached, client %d refused", fd);
+    return ESP_FAIL;
   }
   self.new_client_ = true;
 
