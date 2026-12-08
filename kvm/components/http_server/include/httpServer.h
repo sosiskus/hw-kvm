@@ -173,6 +173,11 @@ public:
     post_change_wifi_callback_ = std::move(on_pos);
   }
 
+  void set_change_name_callback(std::function<bool(const std::string &)> on_pos)
+  {
+    post_change_name_callback_ = std::move(on_pos);
+  }
+
   void set_connect_status(const std::string_view &status)
   {
     connect_result_ = status;
@@ -200,6 +205,18 @@ private:
   {
     return !w.ssid.empty() && w.ssid.size() <= 32 &&
            (w.pass.empty() || (w.pass.size() >= 8 && w.pass.size() <= 63));
+  }
+
+  bool valid_device_name(const std::string &n)
+  {
+    if (n.empty() || n.size() > common::deviceNameMaxLen || n.front() == '-' || n.back() == '-')
+      return false;
+
+    for (const char ch : n)
+      if (!(ch >= 'a' && ch <= 'z') && !(ch >= '0' && ch <= '9') && ch != '-')
+        return false;
+
+    return true;
   }
 
   bool valid_user(const std::string &u)
@@ -278,6 +295,7 @@ private:
   std::atomic<std::string_view> connect_result_{common::statusPending};
   std::function<void(common::WiFiCreds, std::string, std::string)> post_config_callback_;
   std::function<void(common::WiFiCreds)> post_change_wifi_callback_;
+  std::function<bool(const std::string &)> post_change_name_callback_;
 
   // HTTP GET handlers
   static esp_err_t main_page_get_handler(httpd_req_t *req);
@@ -294,6 +312,7 @@ private:
   static esp_err_t login_post_handler(httpd_req_t *req);
   static esp_err_t logout_post_handler(httpd_req_t *req);
   static esp_err_t change_wifi_post_handler(httpd_req_t *req);
+  static esp_err_t change_name_post_handler(httpd_req_t *req);
   static esp_err_t create_account_post_handler(httpd_req_t *req);
 
   // HTTP DELETE handlers
@@ -378,6 +397,13 @@ private:
       .uri = common::uriChangeWiFi.data(),
       .method = HTTP_POST,
       .handler = change_wifi_post_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t change_name_post_ = {
+      .uri = common::uriChangeName.data(),
+      .method = HTTP_POST,
+      .handler = change_name_post_handler,
       .user_ctx = this,
   };
 

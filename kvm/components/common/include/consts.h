@@ -44,9 +44,14 @@ inline constexpr std::string_view nvsFirstConfigFlag = "first_config";
 inline constexpr std::string_view nvsAuthUser = "auth_user";
 inline constexpr std::string_view nvsAuthRole = "auth_role";
 inline constexpr std::string_view nvsAuthHash = "auth_hash";
+inline constexpr std::string_view nvsDeviceName = "device_name";
 
 // max accounts, admin included
 inline constexpr size_t maxUsers = 32;
+
+// device name
+inline constexpr std::string_view defaultDeviceName = "kvm";
+inline constexpr size_t deviceNameMaxLen = 32;
 
 // default AP credentials
 inline constexpr std::string_view defaultApSsid = "KVM-AP";
@@ -77,6 +82,7 @@ inline constexpr std::string_view uriPostWifiPass = "wifi-pass";
 inline constexpr std::string_view uriPostAdminUser = "admin-user";
 inline constexpr std::string_view uriPostAdminPass = "admin-pass";
 inline constexpr std::string_view uriPostAdminPass2 = "admin-pass2";
+inline constexpr std::string_view uriPostDeviceName = "device-name";
 
 // web uri
 inline constexpr std::string_view uriFirstConfig = "/first-config";
@@ -86,6 +92,7 @@ inline constexpr std::string_view uriMain = "/";
 inline constexpr std::string_view uriConnect = "/connect";
 inline constexpr std::string_view uriConnectStatus = "/connect-status";
 inline constexpr std::string_view uriChangeWiFi = "/change-wifi";
+inline constexpr std::string_view uriChangeName = "/change-name";
 inline constexpr std::string_view uriAdmin = "/admin";
 inline constexpr std::string_view uriLogout = "/logout";
 

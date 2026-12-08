@@ -4,6 +4,8 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <string>
 #include <vector>
 
 #include "common.h"
@@ -54,6 +56,9 @@ public:
   esp_err_t saveCredsToNVS(common::WiFiCreds creds);
   esp_err_t setFirstConfigValue(int value);
 
+  // device name
+  std::string getDeviceName();
+
   esp_err_t connectToWiFi(common::WiFiCreds creds);
   esp_err_t startAP();
   void wifiScanOnce();
@@ -78,6 +83,9 @@ private:
   Supervisor(const Supervisor &) = delete;
   Supervisor &operator=(const Supervisor &) = delete;
 
+  // save name to NVS, then to RAM
+  esp_err_t setDeviceName(const std::string &name);
+
   KeyValueStorage kvs_;
   Edid edid_;
   WiFi wifi_;
@@ -88,6 +96,9 @@ private:
   std::vector<uint8_t> websock_buff_;
   bool pipeline_started_ = false;
   common::WiFiCreds connected_sta_creds_;
+
+  std::mutex device_name_mutex_;
+  std::string device_name_{common::defaultDeviceName};
 
   // queue for FSM events
   QueueHandle_t event_queue_ =

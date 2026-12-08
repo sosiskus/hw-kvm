@@ -18,6 +18,7 @@ const URI_POST_WIFI_PASS = "wifi-pass";
 const URI_POST_ADMIN_USER = "admin-user";
 const URI_POST_ADMIN_PASS = "admin-pass";
 const URI_POST_ADMIN_PASS2 = "admin-pass2";
+const URI_POST_DEVICE_NAME = "device-name";
 
 // web URI
 const URI_FIRST_CONFIG = "/first-config";
@@ -28,6 +29,7 @@ const URI_CONNECT = "/connect";
 const URI_CONNECT_STATUS = "/connect-status";
 const URI_ADMIN = "/admin";
 const URI_LOGOUT = "/logout";
+const URI_CHANGE_NAME = "/change-name";
 
 // web errors
 const ERR_INVALID_CREDS = "invalid";

@@ -66,6 +66,7 @@ httpd_handle_t HttpServer::start_main_server()
   REGISTER_URI_HANDLER(login_post_);
   REGISTER_URI_HANDLER(logout_post_);
   REGISTER_URI_HANDLER(change_wifi_post_);
+  REGISTER_URI_HANDLER(change_name_post_);
   REGISTER_URI_HANDLER(admin_page_);
   REGISTER_URI_HANDLER(get_users_);
   REGISTER_URI_HANDLER(create_account_post_);
@@ -277,6 +278,54 @@ esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req)
 
   // the /connect page polls /connect-status for the result
   return httpServ->redirect(req, common::uriConnect.data());
+}
+
+esp_err_t HttpServer::change_name_post_handler(httpd_req_t *req)
+{
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // check if ADMIN
+  if (!ViewController::get().roleGuard(
+          httpServ->getToken(req), SessionManager::Role::ADMIN, [req, httpServ]()
+          { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
+    return ESP_OK;
+
+  // body: device-name=...
+  char buf[common::queryMaxLength];
+  if (req->content_len >= sizeof(buf))
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Request too long");
+
+  size_t received = 0;
+  while (received < req->content_len)
+  {
+    const int ret = httpd_req_recv(req, buf + received, req->content_len - received);
+    if (ret == HTTPD_SOCK_ERR_TIMEOUT)
+      continue;
+    if (ret <= 0)
+      return ESP_FAIL;
+    received += ret;
+  }
+  buf[received] = '\0';
+
+  std::string name;
+  char param[common::queryMaxLength], dec_param[common::queryMaxLength] = {0};
+  if (httpd_query_key_value(buf, common::uriPostDeviceName.data(), param, sizeof(param)) == ESP_OK)
+  {
+    httpServ->decodeUri(dec_param, param, strnlen(param, common::queryMaxLength));
+    name = dec_param;
+  }
+
+  if (name.empty())
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errEmpty.data());
+
+  if (!httpServ->valid_device_name(name))
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errInvalidInput.data());
+
+  // save the name
+  if (!httpServ->post_change_name_callback_ || !httpServ->post_change_name_callback_(name))
+    return httpServ->redirect_err(req, common::uriMain.data(), common::errStoreFailed.data());
+
+  return httpServ->redirect_err(req, common::uriMain.data(), common::statusSuccess.data());
 }
 
 esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)

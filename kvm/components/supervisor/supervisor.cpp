@@ -37,6 +37,16 @@ void Supervisor::initSystems()
   ESP_ERROR_CHECK(err);
 
   ESP_ERROR_CHECK(kvs_.open(common::nvsStorageName.data(), NVS_READWRITE));
+  // load device name
+  {
+    auto [name, name_err] = kvs_.loadString(common::nvsDeviceName.data());
+    if (name_err == ESP_OK && !name.empty())
+    {
+      std::lock_guard lock(device_name_mutex_);
+      device_name_ = name;
+    }
+  }
+
   ViewController::get().setKvs(std::make_unique<KeyValueStorage>(kvs_));
   ESP_ERROR_CHECK(ViewController::get().init());
 
@@ -71,6 +81,9 @@ void Supervisor::initSystems()
   http_server_.set_wifi_change_post_callback(
       [](common::WiFiCreds wifi)
       { dispatchs(STA_GOT_CREDENTIALS, .creds = wifi); });
+
+  http_server_.set_change_name_callback(
+      [](const std::string &name) { return Supervisor::get().setDeviceName(name) == ESP_OK; });
 
   if (!http_server_.start_server())
     ESP_LOGE("Supervisor", "Failed to start HTTP server");
@@ -130,6 +143,37 @@ esp_err_t Supervisor::setFirstConfigValue(int value)
     return err;
   }
 
+  return ESP_OK;
+}
+
+std::string Supervisor::getDeviceName()
+{
+  std::lock_guard lock(device_name_mutex_);
+  return device_name_;
+}
+
+esp_err_t Supervisor::setDeviceName(const std::string &name)
+{
+  std::lock_guard lock(device_name_mutex_);
+  if (name == device_name_)
+    return ESP_OK;
+
+  // NVS first, RAM only if saved
+  auto err = kvs_.save(common::nvsDeviceName.data(), name);
+  if (err != ESP_OK)
+  {
+    ESP_LOGE("Supervisor", "Failed to save device name to NVS:%s", esp_err_to_name(err));
+    return err;
+  }
+
+  err = kvs_.flush();
+  if (err != ESP_OK)
+  {
+    ESP_LOGE("Supervisor", "Failed to commit device name to NVS:%s", esp_err_to_name(err));
+    return err;
+  }
+
+  device_name_ = name;
   return ESP_OK;
 }
 
