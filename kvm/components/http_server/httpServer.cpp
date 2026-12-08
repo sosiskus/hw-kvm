@@ -64,6 +64,7 @@ httpd_handle_t HttpServer::start_main_server()
   REGISTER_URI_HANDLER(login_page_);
   REGISTER_URI_HANDLER(video_websocket_);
   REGISTER_URI_HANDLER(login_post_);
+  REGISTER_URI_HANDLER(logout_post_);
   REGISTER_URI_HANDLER(change_wifi_post_);
   REGISTER_URI_HANDLER(admin_page_);
   REGISTER_URI_HANDLER(get_users_);
@@ -205,6 +206,25 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
   return httpServ->redirect(req, common::uriMain.data());
 }
 
+esp_err_t HttpServer::logout_post_handler(httpd_req_t *req)
+{
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  const auto token = httpServ->getToken(req);
+  httpServ->close_clients(token);
+  ViewController::get().deleteSession(token);
+
+  // expire both cookies
+  const std::string tail = std::string("=; Path=") + std::string(common::sidCookiePath) +
+                           "; Max-Age=0; SameSite=Strict";
+  httpServ->cookie_ = std::string(common::sidCookieName) + tail + "; HttpOnly";
+  httpServ->role_cookie_ = std::string(common::roleCookieName) + tail;
+  httpd_resp_set_hdr(req, "Set-Cookie", httpServ->cookie_.c_str());
+  httpd_resp_set_hdr(req, "Set-Cookie", httpServ->role_cookie_.c_str());
+
+  return httpServ->redirect_err(req, common::uriLogin.data(), common::errLoggedOut.data());
+}
+
 esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req)
 {
   const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
@@ -336,13 +356,14 @@ esp_err_t HttpServer::video_websocket_connected(httpd_req_t *req)
   auto &self = *static_cast<HttpServer *>(req->user_ctx);
 
   // no valid session: close the websocket
-  if (ViewController::get().getRole(self.getToken(req)) == ViewController::Role::NONE)
+  const auto token = self.getToken(req);
+  if (ViewController::get().getRole(token) == ViewController::Role::NONE)
     return ESP_FAIL;
 
   const int fd = httpd_req_to_sockfd(req);
   {
     std::lock_guard lock(self.clients_mutex_);
-    self.websocket_client_fds_.insert(fd);
+    self.websocket_client_fds_[fd] = token;
   }
   self.new_client_ = true;
 

@@ -4,11 +4,13 @@
 
 #include "esp_check.h"
 #include <atomic>
+#include <map>
 #include <mutex>
 #include <set>
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "common.h"
 #include "consts.h"
@@ -100,7 +102,7 @@ public:
         auto it = std::next(websocket_client_fds_.begin(), i);
         if (it == websocket_client_fds_.end())
           return;
-        fd = *it;
+        fd = it->first;
       }
 
       // check if client is still connected
@@ -126,6 +128,31 @@ public:
       for (auto fd : fds_to_remove)
         websocket_client_fds_.erase(fd);
     }
+  }
+
+  // closes all video clients that belong to the session token
+  void close_clients(const std::string &token)
+  {
+    if (token.empty())
+      return;
+
+    std::vector<int> fds;
+    {
+      std::lock_guard lock(clients_mutex_);
+      for (auto it = websocket_client_fds_.begin(); it != websocket_client_fds_.end();)
+      {
+        if (it->second == token)
+        {
+          fds.push_back(it->first);
+          it = websocket_client_fds_.erase(it);
+        }
+        else
+          ++it;
+      }
+    }
+
+    for (const int fd : fds)
+      httpd_sess_trigger_close(server_, fd);
   }
 
   // true if a new client has connected
@@ -219,6 +246,19 @@ private:
     return httpd_resp_set_hdr(req, "Set-Cookie", role_cookie_.c_str());
   }
 
+  esp_err_t expireToken(httpd_req_t *req)
+  {
+    // expire both cookies
+    const std::string tail = std::string("=; Path=") + std::string(common::sidCookiePath) +
+                             "; Max-Age=0; SameSite=Strict";
+    cookie_ = std::string(common::sidCookieName) + tail + "; HttpOnly";
+    role_cookie_ = std::string(common::roleCookieName) + tail;
+    httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str());
+    httpd_resp_set_hdr(req, "Set-Cookie", role_cookie_.c_str());
+
+    return ESP_OK;
+  }
+
   std::string getToken(httpd_req_t *req)
   {
     char tok[40];
@@ -230,7 +270,7 @@ private:
 
   // vars to manage websocket clients
   std::mutex clients_mutex_;
-  std::set<int> websocket_client_fds_;
+  std::map<int, std::string> websocket_client_fds_; // fd -> session token
   std::atomic<bool> new_client_{false};
   httpd_handle_t server_ = nullptr;
   std::string cookie_;
@@ -252,6 +292,7 @@ private:
   // HTTP POST handlers
   static esp_err_t first_config_post_handler(httpd_req_t *req);
   static esp_err_t login_post_handler(httpd_req_t *req);
+  static esp_err_t logout_post_handler(httpd_req_t *req);
   static esp_err_t change_wifi_post_handler(httpd_req_t *req);
   static esp_err_t create_account_post_handler(httpd_req_t *req);
 
@@ -323,6 +364,13 @@ private:
       .uri = common::uriLogin.data(),
       .method = HTTP_POST,
       .handler = login_post_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t logout_post_ = {
+      .uri = common::uriLogout.data(),
+      .method = HTTP_POST,
+      .handler = logout_post_handler,
       .user_ctx = this,
   };
 
