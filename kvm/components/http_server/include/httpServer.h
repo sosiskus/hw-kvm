@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "common.h"
+#include "cookie_manager.h"
 #include "consts.h"
 #include "sessions.h"
 #include "view_controller.h"
@@ -246,52 +247,12 @@ private:
     return redirect(req, redirect_uri);
   }
 
-  esp_err_t setToken(httpd_req_t *req, const std::string &username, SessionManager::Role role)
-  {
-    auto tok = SessionManager::get().createSession(username, role);
-    cookie_ = std::string(common::sidCookieName) + "=" + tok +
-              "; Path=" + std::string(common::sidCookiePath) + "; HttpOnly; SameSite=Strict";
-    if (httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str()) != ESP_OK)
-      return ESP_FAIL;
-
-    // NO HttpOnly, cos JS needs to read it
-    role_cookie_ = std::string(common::roleCookieName) + "=" +
-                   std::string(
-                       role == SessionManager::Role::ADMIN ? common::roleCookieAdmin
-                                                           : common::roleCookieUser) +
-                   "; Path=" + std::string(common::sidCookiePath) + "; SameSite=Strict";
-    return httpd_resp_set_hdr(req, "Set-Cookie", role_cookie_.c_str());
-  }
-
-  esp_err_t expireToken(httpd_req_t *req)
-  {
-    // expire both cookies
-    const std::string tail = std::string("=; Path=") + std::string(common::sidCookiePath) +
-                             "; Max-Age=0; SameSite=Strict";
-    cookie_ = std::string(common::sidCookieName) + tail + "; HttpOnly";
-    role_cookie_ = std::string(common::roleCookieName) + tail;
-    httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str());
-    httpd_resp_set_hdr(req, "Set-Cookie", role_cookie_.c_str());
-
-    return ESP_OK;
-  }
-
-  std::string getToken(httpd_req_t *req)
-  {
-    char tok[40];
-    size_t len = sizeof(tok);
-    if (httpd_req_get_cookie_val(req, common::sidCookieName.data(), tok, &len) != ESP_OK)
-      return {};
-    return tok;
-  }
-
   // vars to manage websocket clients
   std::mutex clients_mutex_;
   std::map<int, std::string> websocket_client_fds_; // fd -> session token
   std::atomic<bool> new_client_{false};
   httpd_handle_t server_ = nullptr;
-  std::string cookie_;
-  std::string role_cookie_;
+  CookieManager cookie_manager_;
   std::atomic<std::string_view> connect_result_{common::statusPending};
   std::function<void(common::WiFiCreds, std::string, std::string)> post_config_callback_;
   std::function<void(common::WiFiCreds)> post_change_wifi_callback_;
