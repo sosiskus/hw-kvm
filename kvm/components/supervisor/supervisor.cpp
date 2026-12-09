@@ -5,7 +5,6 @@
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "httpServer.h"
-#include "nvs_flash.h"
 
 Supervisor &Supervisor::get()
 {
@@ -28,27 +27,8 @@ void Supervisor::runEventLoop()
 
 void Supervisor::initSystems()
 {
-  esp_err_t err = nvs_flash_init();
-  if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND)
-  {
-    ESP_ERROR_CHECK(nvs_flash_erase());
-    err = nvs_flash_init();
-  }
-  ESP_ERROR_CHECK(err);
-
-  ESP_ERROR_CHECK(kvs_.open(common::nvsStorageName.data(), NVS_READWRITE));
-  // load device name
-  {
-    auto [name, name_err] = kvs_.loadString(common::nvsDeviceName.data());
-    if (name_err == ESP_OK && !name.empty())
-    {
-      std::lock_guard lock(device_name_mutex_);
-      device_name_ = name;
-    }
-  }
-
-  ViewController::get().setKvs(std::make_unique<KeyValueStorage>(kvs_));
-  ESP_ERROR_CHECK(ViewController::get().init());
+  ViewController::get().setModel(std::make_unique<DataModel>(data_model_));
+  ESP_ERROR_CHECK(data_model_.init());
 
   ESP_ERROR_CHECK(esp_netif_init());
   ESP_ERROR_CHECK(esp_event_loop_create_default());
@@ -78,13 +58,17 @@ void Supervisor::initSystems()
   vTaskDelay(pdMS_TO_TICKS(200));
   gpio_set_level(common::hotPlugPin, 1);
 
-  http_server_.set_wifi_change_post_callback(
-      [](common::WiFiCreds wifi)
-      { dispatchs(STA_GOT_CREDENTIALS, .creds = wifi); });
+  http_server_.set_wifi_change_post_callback([](common::WiFiCreds wifi)
+                                             { dispatchs(STA_GOT_CREDENTIALS, .creds = wifi); });
 
   http_server_.set_change_name_callback(
-      [](const std::string &name) { return Supervisor::get().setDeviceName(name) == ESP_OK; });
+      [&data_model_](const std::string &name) -> bool
+      {
+        return data_model_.saveEntity(
+            DataModel::DEVICE_NAME, DataModel::EntityData{DataModel::DeviceName{name}});
+      });
 
+      
   if (!http_server_.start_server())
     ESP_LOGE("Supervisor", "Failed to start HTTP server");
 
@@ -95,87 +79,87 @@ void Supervisor::initSystems()
   websock_buff_.reserve(2 + common::tilesTotal * 2 + common::captureWidth * common::captureHeight);
 }
 
-bool Supervisor::is_first_config()
-{
-  // check first config flag
-  auto [flag, err] = kvs_.loadInt(common::nvsFirstConfigFlag.data(), 1);
-  if (err != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to load first config flag from NVS: %s", esp_err_to_name(err));
-    return true;
-  }
+// bool Supervisor::is_first_config()
+// {
+//   // check first config flag
+//   auto [flag, err] = kvs_.loadInt(common::nvsFirstConfigFlag.data(), 1);
+//   if (err != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to load first config flag from NVS: %s",
+//     esp_err_to_name(err)); return true;
+//   }
 
-  return flag == 1;
-}
+//   return flag == 1;
+// }
 
-common::WiFiCreds Supervisor::loadSavedCreds()
-{
-  auto [name, err] = kvs_.loadString(common::nvsWiFiStaName.data());
-  if (err != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to load WiFi sta name from NVS: %s", esp_err_to_name(err));
-    return {};
-  }
+// common::WiFiCreds Supervisor::loadSavedCreds()
+// {
+//   auto [name, err] = kvs_.loadString(common::nvsWiFiStaName.data());
+//   if (err != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to load WiFi sta name from NVS: %s", esp_err_to_name(err));
+//     return {};
+//   }
 
-  auto [pass, err2] = kvs_.loadString(common::nvsWiFiStaPass.data());
-  if (err2 != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to load WiFi sta pass from NVS:%s", esp_err_to_name(err2));
-    return {};
-  }
+//   auto [pass, err2] = kvs_.loadString(common::nvsWiFiStaPass.data());
+//   if (err2 != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to load WiFi sta pass from NVS:%s", esp_err_to_name(err2));
+//     return {};
+//   }
 
-  return {name, pass};
-}
+//   return {name, pass};
+// }
 
-esp_err_t Supervisor::setFirstConfigValue(int value)
-{
-  auto err = kvs_.save(common::nvsFirstConfigFlag.data(), (int64_t)value);
-  if (err != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to save first config flag to NVS:%s", esp_err_to_name(err));
-    return err;
-  }
+// esp_err_t Supervisor::setFirstConfigValue(int value)
+// {
+//   auto err = kvs_.save(common::nvsFirstConfigFlag.data(), (int64_t)value);
+//   if (err != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to save first config flag to NVS:%s", esp_err_to_name(err));
+//     return err;
+//   }
 
-  err = kvs_.flush();
-  if (err != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to commit first config flag to NVS:%s", esp_err_to_name(err));
-    return err;
-  }
+//   err = kvs_.flush();
+//   if (err != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to commit first config flag to NVS:%s", esp_err_to_name(err));
+//     return err;
+//   }
 
-  return ESP_OK;
-}
+//   return ESP_OK;
+// }
 
-std::string Supervisor::getDeviceName()
-{
-  std::lock_guard lock(device_name_mutex_);
-  return device_name_;
-}
+// std::string Supervisor::getDeviceName()
+// {
+//   std::lock_guard lock(device_name_mutex_);
+//   return device_name_;
+// }
 
-esp_err_t Supervisor::setDeviceName(const std::string &name)
-{
-  std::lock_guard lock(device_name_mutex_);
-  if (name == device_name_)
-    return ESP_OK;
+// esp_err_t Supervisor::setDeviceName(const std::string &name)
+// {
+//   std::lock_guard lock(device_name_mutex_);
+//   if (name == device_name_)
+//     return ESP_OK;
 
-  // NVS first, RAM only if saved
-  auto err = kvs_.save(common::nvsDeviceName.data(), name);
-  if (err != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to save device name to NVS:%s", esp_err_to_name(err));
-    return err;
-  }
+//   // NVS first, RAM only if saved
+//   auto err = kvs_.save(common::nvsDeviceName.data(), name);
+//   if (err != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to save device name to NVS:%s", esp_err_to_name(err));
+//     return err;
+//   }
 
-  err = kvs_.flush();
-  if (err != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to commit device name to NVS:%s", esp_err_to_name(err));
-    return err;
-  }
+//   err = kvs_.flush();
+//   if (err != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to commit device name to NVS:%s", esp_err_to_name(err));
+//     return err;
+//   }
 
-  device_name_ = name;
-  return ESP_OK;
-}
+//   device_name_ = name;
+//   return ESP_OK;
+// }
 
 bool Supervisor::startFirstConfig()
 {
@@ -190,40 +174,40 @@ bool Supervisor::startFirstConfig()
   return startAP() == ESP_OK;
 }
 
-esp_err_t Supervisor::saveCredsToNVS(common::WiFiCreds creds)
-{
-  if (creds == connected_sta_creds_)
-  {
-    ESP_LOGI("Supervisor", "WiFi credentials already saved to NVS");
-    return ESP_OK;
-  }
+// esp_err_t Supervisor::saveCredsToNVS(common::WiFiCreds creds)
+// {
+//   if (creds == connected_sta_creds_)
+//   {
+//     ESP_LOGI("Supervisor", "WiFi credentials already saved to NVS");
+//     return ESP_OK;
+//   }
 
-  auto err = kvs_.save(common::nvsWiFiStaName.data(), creds.ssid);
-  if (err != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to save WiFi sta name to NVS:%s", esp_err_to_name(err));
-    return err;
-  }
+//   auto err = kvs_.save(common::nvsWiFiStaName.data(), creds.ssid);
+//   if (err != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to save WiFi sta name to NVS:%s", esp_err_to_name(err));
+//     return err;
+//   }
 
-  err = kvs_.save(common::nvsWiFiStaPass.data(), creds.pass);
-  if (err != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to save WiFi sta pass to NVS:%s", esp_err_to_name(err));
-    return err;
-  }
+//   err = kvs_.save(common::nvsWiFiStaPass.data(), creds.pass);
+//   if (err != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to save WiFi sta pass to NVS:%s", esp_err_to_name(err));
+//     return err;
+//   }
 
-  // nvs_set_* only stages the values, commit writes them to flash
-  err = kvs_.flush();
-  if (err != ESP_OK)
-  {
-    ESP_LOGE("Supervisor", "Failed to commit WiFi credentials to NVS:%s", esp_err_to_name(err));
-    return err;
-  }
+//   // nvs_set_* only stages the values, commit writes them to flash
+//   err = kvs_.flush();
+//   if (err != ESP_OK)
+//   {
+//     ESP_LOGE("Supervisor", "Failed to commit WiFi credentials to NVS:%s", esp_err_to_name(err));
+//     return err;
+//   }
 
-  connected_sta_creds_ = creds;
+//   connected_sta_creds_ = creds;
 
-  return ESP_OK;
-}
+//   return ESP_OK;
+// }
 
 esp_err_t Supervisor::connectToWiFi(common::WiFiCreds creds)
 {

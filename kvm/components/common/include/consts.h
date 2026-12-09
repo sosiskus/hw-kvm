@@ -38,12 +38,9 @@ inline constexpr uint16_t captureHeight = 720;
 inline constexpr std::string_view nvsStorageName = "storage";
 
 // NVS entity names
-inline constexpr std::string_view nvsWiFiStaName = "wifi_sta_name";
-inline constexpr std::string_view nvsWiFiStaPass = "wifi_sta_pass";
+inline constexpr std::string_view nvsWiFiCreds = "wifi_creds";
 inline constexpr std::string_view nvsFirstConfigFlag = "first_config";
-inline constexpr std::string_view nvsAuthUser = "auth_user";
-inline constexpr std::string_view nvsAuthRole = "auth_role";
-inline constexpr std::string_view nvsAuthHash = "auth_hash";
+inline constexpr std::string_view nvsAuthAccount = "acc_auth";
 inline constexpr std::string_view nvsDeviceName = "device_name";
 
 // max accounts, admin included

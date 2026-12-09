@@ -40,13 +40,14 @@ struct stInitial : SupervisorStates
   {
     su.initSystems();
 
-    if (su.is_first_config())
+    if (!su.getModel().exists(DataModel::FIRST_CONFIG) ||
+      std::get<bool>(su.getModel().loadEntity(DataModel::FIRST_CONFIG)))
     {
       dispatchs(FIRST_TIME_CONFIG);
     }
     else
     {
-      auto creds = su.loadSavedCreds();
+      auto creds = std::get<common::WiFiCreds>(su.getModel().loadEntity(DataModel::WIFI_CREDENTIALS));
       if (!creds.ssid.empty())
       {
         dispatchs(STA_GOT_CREDENTIALS, .creds = creds);
@@ -79,14 +80,14 @@ struct stFirstConfig : SupervisorStates
       return;
     }
 
-    if (su.saveCredsToNVS(s.wifi) != ESP_OK)
+    if (su.getModel().saveEntity(DataModel::WIFI_CREDENTIALS, s.wifi) != ESP_OK)
     {
       su.getHttpServer().set_connect_status(common::errStoreFailed);
       return;
     }
 
     // set first config status to done
-    if (su.setFirstConfigValue(0) != ESP_OK)
+    if (su.getModel().saveEntity(DataModel::FIRST_CONFIG, false) != ESP_OK)
     {
       su.getHttpServer().set_connect_status(common::errStoreFailed);
       return;
@@ -162,7 +163,7 @@ struct stWiFiConnectI : SupervisorStatesArg<common::WiFiCreds>
     if (creds)
     {
       // save creds to NVS
-      auto err = su.saveCredsToNVS(*creds);
+      auto err = su.getModel().saveEntity(DataModel::WIFI_CREDENTIALS, *creds);
       if (err != ESP_OK)
         ESP_LOGE(
             "SupervisorStates", "Failed to save WiFi credentials to NVS:%s", esp_err_to_name(err));

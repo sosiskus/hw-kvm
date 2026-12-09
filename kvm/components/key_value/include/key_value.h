@@ -1,8 +1,8 @@
 #pragma once
+#include "esp_check.h"
 #include "nvs.h"
 #include <array>
 #include <esp_err.h>
-#include "esp_check.h"
 #include <string>
 #include <utility>
 #include <vector>
@@ -43,6 +43,21 @@ public:
       const std::string &key, const std::vector<std::string> &defaultReturn = {}) const;
   std::pair<int64_t, esp_err_t> loadInt(const std::string &key, int64_t defaultReturn = 0) const;
   std::pair<float, esp_err_t> loadFloat(const std::string &key, float defaultReturn = 0.0) const;
+
+  std::pair<bool, esp_err_t> exists(const std::string &key) const
+  {
+    const auto err = nvs_find_key(nvsHandle, key.c_str(), nullptr);
+    if (err == ESP_OK)
+      return {true, ESP_OK};
+    if (err == ESP_ERR_NVS_NOT_FOUND)
+      return {false, ESP_OK};
+
+    ESP_LOGE(
+        "KeyValueStorage", "Failed to check existence of key '%s': %s", key.c_str(),
+        esp_err_to_name(err));
+
+    return {false, err};
+  }
 
 private:
   nvs_handle_t nvsHandle;

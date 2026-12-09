@@ -17,6 +17,7 @@
 #include "key_value.h"
 #include "tinyFsm.h"
 #include "wifi.h"
+#include "data_model.h"
 
 #include "esp_err.h"
 #include "esp_log.h"
@@ -48,16 +49,16 @@ public:
 
   void initSystems();
 
-  bool is_first_config();
+  // bool is_first_config();
   bool startFirstConfig();
 
   // empty ssid == no saved creds
-  common::WiFiCreds loadSavedCreds();
-  esp_err_t saveCredsToNVS(common::WiFiCreds creds);
-  esp_err_t setFirstConfigValue(int value);
+  // common::WiFiCreds loadSavedCreds();
+  // esp_err_t saveCredsToNVS(common::WiFiCreds creds);
+  // esp_err_t setFirstConfigValue(int value);
 
   // device name
-  std::string getDeviceName();
+  // std::string getDeviceName();
 
   esp_err_t connectToWiFi(common::WiFiCreds creds);
   esp_err_t startAP();
@@ -65,9 +66,9 @@ public:
 
   esp_err_t startStreaming();
 
-  KeyValueStorage &getNvs()
+  DataModel &getModel()
   {
-    return kvs_;
+    return data_model_;
   }
 
   HttpServer &getHttpServer()
@@ -84,9 +85,10 @@ private:
   Supervisor &operator=(const Supervisor &) = delete;
 
   // save name to NVS, then to RAM
-  esp_err_t setDeviceName(const std::string &name);
+  // esp_err_t setDeviceName(const std::string &name);
 
-  KeyValueStorage kvs_;
+  // KeyValueStorage kvs_;
+  DataModel data_model_;
   Edid edid_;
   WiFi wifi_;
   HttpServer http_server_;

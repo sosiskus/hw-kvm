@@ -9,7 +9,7 @@
 
 #include "key_value.h"
 #include "sessions.h"
-
+#include "data_model.h"
 
 // must be singleton FROM ITS CORE
 class ViewController
@@ -25,12 +25,10 @@ public:
     return instance;
   }
 
-  void setKvs(std::unique_ptr<KeyValueStorage> nvs)
+  void setModel(std::unique_ptr<DataModel> model)
   {
-    nvs_ = std::move(nvs);
+    model_ = std::move(model);
   }
-
-  esp_err_t init();
 
   // save account creds to NVS
   bool storeAccount(
@@ -76,7 +74,7 @@ private:
   ViewController() = default;
   ~ViewController() = default;
 
-  std::unique_ptr<KeyValueStorage> nvs_ = nullptr;
+  std::unique_ptr<DataModel> model_ = nullptr;
   std::mutex users_mutex_;
   std::vector<std::string> users_;
   std::vector<uint8_t> users_hash_;

@@ -19,59 +19,6 @@ std::array<uint8_t, ViewController::hash_len> ViewController::hash(const std::st
   return out;
 }
 
-esp_err_t ViewController::init()
-{
-  if (!nvs_)
-    return ESP_ERR_INVALID_STATE;
-
-  // make sure every key exists
-  bool created = false;
-  for (const auto key : {common::nvsAuthUser, common::nvsAuthHash, common::nvsAuthRole})
-  {
-    auto [data, err] = nvs_->loadBytes(key.data());
-    if (err == ESP_ERR_NVS_NOT_FOUND)
-    {
-      err = nvs_->save(key.data(), std::vector<uint8_t>{});
-      created = true;
-    }
-    if (err != ESP_OK)
-      return err;
-  }
-  if (created)
-  {
-    auto err = nvs_->flush();
-    if (err != ESP_OK)
-      return err;
-  }
-
-  // load accounts to RAM
-  auto [users, e1] = nvs_->loadStringsArray(common::nvsAuthUser.data());
-  auto [hashes, e2] = nvs_->loadBytes(common::nvsAuthHash.data());
-  auto [roles, e3] = nvs_->loadBytes(common::nvsAuthRole.data());
-  if (e1 != ESP_OK || e2 != ESP_OK || e3 != ESP_OK)
-  {
-    users_.clear();
-    users_hash_.clear();
-    users_roles_.clear();
-    return ESP_FAIL;
-  }
-
-  std::lock_guard lock(users_mutex_);
-  if (hashes.size() != users.size() * hash_len || roles.size() != users.size())
-  {
-    ESP_LOGE("ViewController", "Account storage is inconsistent, ignoring it");
-    users_.clear();
-    users_hash_.clear();
-    users_roles_.clear();
-    return ESP_OK;
-  }
-
-  users_ = std::move(users);
-  users_hash_ = std::move(hashes);
-  users_roles_ = std::move(roles);
-  return ESP_OK;
-}
-
 esp_err_t ViewController::accountOperation(
     std::function<void(std::vector<std::string> &, std::vector<uint8_t> &, std::vector<uint8_t> &)>
         op)
