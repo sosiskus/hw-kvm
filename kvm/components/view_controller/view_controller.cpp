@@ -49,7 +49,7 @@ bool ViewController::storeAccount(
 
         DataModel::UserData user{};
         std::memcpy(user.username, username.data(), username.size());
-        user.pass_hash = hash_arr;
+        std::memcpy(user.pass_hash, hash_arr.data(), sizeof(user.pass_hash));
         user.role = role;
         users->push_back(user);
         added = true;

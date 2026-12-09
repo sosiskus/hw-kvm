@@ -80,14 +80,14 @@ struct stFirstConfig : SupervisorStates
       return;
     }
 
-    if (su.getModel().saveEntity(DataModel::WIFI_CREDENTIALS, s.wifi) != ESP_OK)
+    if (!su.getModel().saveEntity(DataModel::WIFI_CREDENTIALS, s.wifi))
     {
       su.getHttpServer().set_connect_status(common::errStoreFailed);
       return;
     }
 
     // set first config status to done
-    if (su.getModel().saveEntity(DataModel::FIRST_CONFIG, false) != ESP_OK)
+    if (!su.getModel().saveEntity(DataModel::FIRST_CONFIG, false))
     {
       su.getHttpServer().set_connect_status(common::errStoreFailed);
       return;
@@ -163,10 +163,8 @@ struct stWiFiConnectI : SupervisorStatesArg<common::WiFiCreds>
     if (creds)
     {
       // save creds to NVS
-      auto err = su.getModel().saveEntity(DataModel::WIFI_CREDENTIALS, *creds);
-      if (err != ESP_OK)
-        ESP_LOGE(
-            "SupervisorStates", "Failed to save WiFi credentials to NVS:%s", esp_err_to_name(err));
+      if (!su.getModel().saveEntity(DataModel::WIFI_CREDENTIALS, *creds))
+        ESP_LOGE("SupervisorStates", "Failed to save WiFi credentials to NVS");
     }
 
     su.getHttpServer().set_connect_status(common::statusSuccess);
