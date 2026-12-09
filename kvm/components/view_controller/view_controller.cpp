@@ -2,6 +2,7 @@
 #include "consts.h"
 
 #include <algorithm>
+#include <cstring>
 #include <esp_random.h>
 #include <initializer_list>
 #include <psa/crypto.h>
@@ -19,99 +20,72 @@ std::array<uint8_t, ViewController::hash_len> ViewController::hash(const std::st
   return out;
 }
 
-esp_err_t ViewController::accountOperation(
-    std::function<void(std::vector<std::string> &, std::vector<uint8_t> &, std::vector<uint8_t> &)>
-        op)
-{
-  // create copy of the current state
-  std::vector<std::string> users_copy = users_;
-  std::vector<uint8_t> users_hash_copy = users_hash_;
-  std::vector<uint8_t> users_roles_copy = users_roles_;
-
-  // perform operation on the copy
-  op(users_copy, users_hash_copy, users_roles_copy);
-
-  // perform try to save
-  if (saveAccounts(users_copy, users_hash_copy, users_roles_copy) != ESP_OK)
-    return ESP_FAIL;
-
-  // if save was successful, update the current state
-  users_ = std::move(users_copy);
-  users_hash_ = std::move(users_hash_copy);
-  users_roles_ = std::move(users_roles_copy);
-  return ESP_OK;
-}
-
-esp_err_t ViewController::saveAccounts(
-    const std::vector<std::string> &users, const std::vector<uint8_t> &hashes,
-    const std::vector<uint8_t> &roles)
-{
-  auto err = nvs_->save(common::nvsAuthUser.data(), users);
-  if (err != ESP_OK)
-    return err;
-  err = nvs_->save(common::nvsAuthHash.data(), hashes);
-  if (err != ESP_OK)
-    return err;
-  err = nvs_->save(common::nvsAuthRole.data(), roles);
-  if (err != ESP_OK)
-    return err;
-
-  return nvs_->flush();
-}
-
 bool ViewController::storeAccount(
     const std::string &username, const std::string &password, SessionManager::Role role)
 {
-  if (!nvs_)
+  if (!model_)
+    return false;
+
+  // username is stored in a fixed size buffer with a terminating zero
+  if (username.empty() || username.size() >= sizeof(DataModel::UserData::username))
     return false;
 
   const auto hash_arr = hash(password);
 
-  std::lock_guard lock(users_mutex_);
-
-  // check if the user already exists
-  if (std::find(users_.begin(), users_.end(), username) != users_.end())
-    return false;
-
-  if (users_.size() >= common::maxUsers)
-    return false;
-
-  auto err = accountOperation(
-      [&](std::vector<std::string> &users, std::vector<uint8_t> &hashes,
-          std::vector<uint8_t> &roles)
+  bool added = false;
+  const bool saved = model_->operate(
+      DataModel::ACCOUNT_DATA,
+      [&](DataModel::EntityData &data)
       {
-        users.push_back(username);
-        hashes.insert(hashes.end(), hash_arr.begin(), hash_arr.end());
-        roles.push_back(role);
+        auto *users = std::get_if<DataModel::AccountData>(&data);
+        if (!users || users->size() >= common::maxUsers)
+          return;
+
+        const auto it = std::find_if(
+            users->begin(), users->end(),
+            [&](const DataModel::UserData &u) { return username == u.username; });
+        if (it != users->end())
+          return;
+
+        DataModel::UserData user{};
+        std::memcpy(user.username, username.data(), username.size());
+        user.pass_hash = hash_arr;
+        user.role = role;
+        users->push_back(user);
+        added = true;
       });
 
-  return err == ESP_OK;
+  return saved && added;
 }
 
 SessionManager::Role
 ViewController::checkLogin(const std::string &username, const std::string &password)
 {
-  const auto got = hash(password);
-
-  std::lock_guard lock(users_mutex_);
-
-  const auto it = std::find(users_.begin(), users_.end(), username);
-  if (it == users_.end())
+  if (!model_)
     return SessionManager::Role::NONE;
 
-  const size_t index = std::distance(users_.begin(), it);
+  const auto got = hash(password);
 
-  const uint8_t *expected = users_hash_.data() + index * hash_len;
+  const auto data = model_->loadEntity(DataModel::ACCOUNT_DATA);
+  const auto *users = std::get_if<DataModel::AccountData>(&data);
+  if (!users)
+    return SessionManager::Role::NONE;
+
+  const auto it = std::find_if(
+      users->begin(), users->end(),
+      [&](const DataModel::UserData &u) { return username == u.username; });
+  if (it == users->end())
+    return SessionManager::Role::NONE;
 
   // constant time compare, the hash is always compared
   uint8_t diff = 0;
   for (size_t i = 0; i < hash_len; i++)
-    diff |= got[i] ^ expected[i];
+    diff |= got[i] ^ it->pass_hash[i];
 
-  if (diff != 0 || users_roles_[index] > SessionManager::Role::USER)
+  if (diff != 0 || it->role > SessionManager::Role::USER)
     return SessionManager::Role::NONE;
 
-  return static_cast<SessionManager::Role>(users_roles_[index]);
+  return static_cast<SessionManager::Role>(it->role);
 }
 
 std::vector<std::string> ViewController::getAllUsers(const std::string &token)
@@ -121,8 +95,15 @@ std::vector<std::string> ViewController::getAllUsers(const std::string &token)
           token, SessionManager::Role::ADMIN, []() { ESP_LOGW("ViewController", "getAllUsers: unallowed"); }))
     return {};
 
-  std::lock_guard lock(users_mutex_);
-  return users_;
+  if (!model_)
+    return {};
+
+  const auto data = model_->loadEntity(DataModel::ACCOUNT_DATA);
+  std::vector<std::string> names;
+  if (const auto *users = std::get_if<DataModel::AccountData>(&data))
+    for (const auto &u : *users)
+      names.emplace_back(u.username);
+  return names;
 }
 
 bool ViewController::removeAccount(
@@ -133,34 +114,33 @@ bool ViewController::removeAccount(
           token, SessionManager::Role::ADMIN, []() { ESP_LOGW("ViewController", "removeAccount: unallowed"); }))
     return false;
 
-  if (!nvs_)
+  if (!model_)
     return false;
 
-  esp_err_t err;
-  {
-    std::lock_guard lock(users_mutex_);
+  bool removed = false;
+  const bool saved = model_->operate(
+      DataModel::ACCOUNT_DATA,
+      [&](DataModel::EntityData &data)
+      {
+        auto *users = std::get_if<DataModel::AccountData>(&data);
+        if (!users)
+          return;
 
-    const auto it = std::find(users_.begin(), users_.end(), username);
-    if (it == users_.end())
-      return false; // user not found
+        const auto it = std::find_if(
+            users->begin(), users->end(),
+            [&](const DataModel::UserData &u) { return username == u.username; });
+        if (it == users->end())
+          return; // user not found
 
-    const size_t index = std::distance(users_.begin(), it);
+        // the admin account can not be deleted
+        if (it->role == SessionManager::Role::ADMIN)
+          return;
 
-    // the admin account can not be deleted
-    if (users_roles_[index] == SessionManager::Role::ADMIN)
-      return false;
+        users->erase(it);
+        removed = true;
+      });
 
-    err = accountOperation(
-        [&](std::vector<std::string> &users, std::vector<uint8_t> &hashes,
-            std::vector<uint8_t> &roles)
-        {
-          users.erase(users.begin() + index);
-          hashes.erase(hashes.begin() + index * hash_len, hashes.begin() + (index + 1) * hash_len);
-          roles.erase(roles.begin() + index);
-        });
-  }
-
-  if (err != ESP_OK)
+  if (!saved || !removed)
     return false;
 
   // revoke all sessions for this user

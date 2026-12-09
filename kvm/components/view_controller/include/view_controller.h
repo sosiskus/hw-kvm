@@ -25,9 +25,10 @@ public:
     return instance;
   }
 
-  void setModel(std::unique_ptr<DataModel> model)
+  // non-owning, the model must outlive the ViewController
+  void setModel(DataModel *model)
   {
-    model_ = std::move(model);
+    model_ = model;
   }
 
   // save account creds to NVS
@@ -63,20 +64,8 @@ private:
 
   std::array<uint8_t, hash_len> hash(const std::string &password);
 
-  // saves users_, users_hash_ and users_roles_ to NVS
-  // users_, users_hash_ and users_roles_ MUST be locked by users_mutex_ when calling this function
-  esp_err_t saveAccounts(
-      const std::vector<std::string> &users, const std::vector<uint8_t> &hashes,
-      const std::vector<uint8_t> &roles);
-  // users_, users_hash_ and users_roles_ MUST be locked by users_mutex_ when calling this function
-  esp_err_t accountOperation(std::function<void(std::vector<std::string> &, std::vector<uint8_t> &, std::vector<uint8_t> &)> op);
-
   ViewController() = default;
   ~ViewController() = default;
 
-  std::unique_ptr<DataModel> model_ = nullptr;
-  std::mutex users_mutex_;
-  std::vector<std::string> users_;
-  std::vector<uint8_t> users_hash_;
-  std::vector<uint8_t> users_roles_;
+  DataModel *model_ = nullptr;
 };

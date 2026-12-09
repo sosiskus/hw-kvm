@@ -27,7 +27,7 @@ void Supervisor::runEventLoop()
 
 void Supervisor::initSystems()
 {
-  ViewController::get().setModel(std::make_unique<DataModel>(data_model_));
+  ViewController::get().setModel(&data_model_);
   ESP_ERROR_CHECK(data_model_.init());
 
   ESP_ERROR_CHECK(esp_netif_init());
@@ -62,7 +62,7 @@ void Supervisor::initSystems()
                                              { dispatchs(STA_GOT_CREDENTIALS, .creds = wifi); });
 
   http_server_.set_change_name_callback(
-      [&data_model_](const std::string &name) -> bool
+      [this](const std::string &name) -> bool
       {
         return data_model_.saveEntity(
             DataModel::DEVICE_NAME, DataModel::EntityData{DataModel::DeviceName{name}});
@@ -303,7 +303,7 @@ esp_err_t Supervisor::startStreaming()
 void Supervisor::wifiScanOnce()
 {
   // saved creds, not connected_sta_creds_: after boot they are known even if never connected
-  auto saved = loadSavedCreds();
+  auto saved = std::get<common::WiFiCreds>(data_model_.loadEntity(DataModel::WIFI_CREDENTIALS));
   if (saved.ssid.empty())
   {
     dispatchs(STA_NOT_FOUND, .err = ESP_ERR_NOT_FOUND);
