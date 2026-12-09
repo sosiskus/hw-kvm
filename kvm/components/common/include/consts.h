@@ -48,7 +48,18 @@ inline constexpr size_t maxUsers = 32;
 
 // device name
 inline constexpr std::string_view defaultDeviceName = "kvm";
+inline constexpr size_t deviceNameMinLen = 1;
 inline constexpr size_t deviceNameMaxLen = 32;
+
+// form value limits
+inline constexpr size_t usernameMinLen = 3;
+inline constexpr size_t usernameMaxLen = 32;
+inline constexpr size_t passwordMinLen = 8;
+inline constexpr size_t passwordMaxLen = 64;
+inline constexpr size_t wifiNameMinLen = 1;
+inline constexpr size_t wifiNameMaxLen = 32;
+inline constexpr size_t wifiPassMinLen = 8;
+inline constexpr size_t wifiPassMaxLen = 63;
 
 // default AP credentials
 inline constexpr std::string_view defaultApSsid = "KVM-AP";
