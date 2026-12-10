@@ -194,6 +194,10 @@ esp_err_t HttpServer::login_post_handler(httpd_req_t *req)
     password = dec_param;
   }
 
+  const auto valid = Validator::account(username, password);
+  if (valid != Validator::Result::OK)
+    return httpServ->redirect_err(req, common::uriLogin.data(), Validator::errorCode(valid));
+
   const auto role = ViewController::get().checkLogin(username, password);
   if (role == SessionManager::Role::NONE)
   {
@@ -260,11 +264,9 @@ esp_err_t HttpServer::change_wifi_post_handler(httpd_req_t *req)
     wifi.pass = dec_param;
   }
 
-  if (wifi.ssid.empty())
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errEmpty.data());
-
-  if (!httpServ->valid_wifi(wifi))
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errInvalidInput.data());
+  const auto valid = Validator::wifi(wifi.ssid, wifi.pass);
+  if (valid != Validator::Result::OK)
+    return httpServ->redirect_err(req, common::uriMain.data(), Validator::errorCode(valid));
 
   httpServ->set_connect_status(common::statusPending);
   if (httpServ->post_change_wifi_callback_)
@@ -309,11 +311,9 @@ esp_err_t HttpServer::change_name_post_handler(httpd_req_t *req)
     name = dec_param;
   }
 
-  if (name.empty())
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errEmpty.data());
-
-  if (!httpServ->valid_device_name(name))
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errInvalidInput.data());
+  const auto valid = Validator::deviceName(name);
+  if (valid != Validator::Result::OK)
+    return httpServ->redirect_err(req, common::uriMain.data(), Validator::errorCode(valid));
 
   // save the name
   if (!httpServ->post_change_name_callback_ || !httpServ->post_change_name_callback_(name))
@@ -373,15 +373,9 @@ esp_err_t HttpServer::first_config_post_handler(httpd_req_t *req)
     admin_pass2 = dec_param;
   }
 
-  if (wifi.ssid.empty() || admin_user.empty() || admin_pass.empty())
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errEmpty.data());
-
-  if (admin_pass != admin_pass2)
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errMismatch.data());
-
-  if (!httpServ->valid_wifi(wifi) || !httpServ->valid_user(admin_user) || admin_pass.size() < 8 ||
-      admin_pass.size() > 64)
-    return httpServ->redirect_err(req, common::uriMain.data(), common::errInvalidInput.data());
+  const auto valid = Validator::firstConfig(wifi.ssid, wifi.pass, admin_user, admin_pass, admin_pass2);
+  if (valid != Validator::Result::OK)
+    return httpServ->redirect_err(req, common::uriMain.data(), Validator::errorCode(valid));
 
   // the account is stored by the supervisor once the WiFi connection is verified
   httpServ->set_connect_status(common::statusPending);
@@ -515,11 +509,9 @@ esp_err_t HttpServer::create_account_post_handler(httpd_req_t *req)
     password = dec_param;
   }
 
-  if (username.empty() || password.empty())
-    return httpServ->redirect_err(req, common::uriAdmin.data(), common::errEmpty.data());
-
-  if (!httpServ->valid_user(username) || password.size() < 8 || password.size() > 64)
-    return httpServ->redirect_err(req, common::uriAdmin.data(), common::errInvalidInput.data());
+  const auto valid = Validator::account(username, password);
+  if (valid != Validator::Result::OK)
+    return httpServ->redirect_err(req, common::uriAdmin.data(), Validator::errorCode(valid));
 
   if (!ViewController::get().storeAccount(username, password, SessionManager::Role::USER))
     return httpServ->redirect_err(req, common::uriAdmin.data(), common::errStoreFailed.data());

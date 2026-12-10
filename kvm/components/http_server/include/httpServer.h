@@ -14,6 +14,7 @@
 
 #include "common.h"
 #include "cookie_manager.h"
+#include "validation.h"
 #include "consts.h"
 #include "sessions.h"
 #include "view_controller.h"
@@ -202,37 +203,6 @@ private:
 
   void decodeUri(char *decoded, const char *encoded, size_t len);
 
-  bool valid_wifi(const common::WiFiCreds &w)
-  {
-    return !w.ssid.empty() && w.ssid.size() <= 32 &&
-           (w.pass.empty() || (w.pass.size() >= 8 && w.pass.size() <= 63));
-  }
-
-  bool valid_device_name(const std::string &n)
-  {
-    if (n.empty() || n.size() > common::deviceNameMaxLen || n.front() == '-' || n.back() == '-')
-      return false;
-
-    for (const char ch : n)
-      if (!(ch >= 'a' && ch <= 'z') && !(ch >= '0' && ch <= '9') && ch != '-')
-        return false;
-
-    return true;
-  }
-
-  bool valid_user(const std::string &u)
-  {
-    if (u.size() < 3 || u.size() > 32)
-      return false;
-
-    // only allow alphanumeric, underscore and dash
-    for (const char ch : u)
-      if (!isalnum(ch) && ch != '_' && ch != '-')
-        return false;
-
-    return true;
-  }
-
   // redirect helpers
   esp_err_t redirect(httpd_req_t *req, const std::string &uri)
   {
@@ -241,9 +211,9 @@ private:
     return httpd_resp_send(req, nullptr, 0);
   }
 
-  esp_err_t redirect_err(httpd_req_t *req, const std::string &uri, const std::string &err)
+  esp_err_t redirect_err(httpd_req_t *req, const std::string &uri, std::string_view err)
   {
-    auto redirect_uri = uri + "?" + std::string(common::uriParamError) + "=" + err;
+    auto redirect_uri = uri + "?" + std::string(common::uriParamError) + "=" + std::string(err);
     return redirect(req, redirect_uri);
   }
 
