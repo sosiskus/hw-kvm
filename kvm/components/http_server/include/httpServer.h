@@ -1,6 +1,7 @@
 #pragma once
 
 #include <esp_http_server.h>
+#include <esp_https_server.h>
 
 #include "esp_check.h"
 #include <atomic>
@@ -12,11 +13,22 @@
 #include <utility>
 #include <vector>
 
+// public and private keys for HTTPS server
+//  gen with: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500
+//  -subj "/CN=KVM" -addext "basicConstraints=critical,CA:FALSE" -addext
+//  "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=serverAuth" -keyout prvtkey.pem
+//  -out servercert.pem
+// put files into http_server/certs
+extern const uint8_t servercert_pem_start[] asm("_binary_servercert_pem_start");
+extern const uint8_t servercert_pem_end[] asm("_binary_servercert_pem_end");
+extern const uint8_t prvtkey_pem_start[] asm("_binary_prvtkey_pem_start");
+extern const uint8_t prvtkey_pem_end[] asm("_binary_prvtkey_pem_end");
+
 #include "common.h"
-#include "cookie_manager.h"
-#include "validation.h"
 #include "consts.h"
+#include "cookie_manager.h"
 #include "sessions.h"
+#include "validation.h"
 #include "view_controller.h"
 
 class HttpServer
@@ -33,14 +45,20 @@ public:
       return server_;
 
     httpd_handle_t server = nullptr;
-    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.stack_size = common::stackSize;
-    config.max_uri_handlers = common::maxUriHandlers;
-    config.uri_match_fn = httpd_uri_match_wildcard; // for DELETE /api/users/*
+    // https only, http server never opened
+    httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
+    config.transport_mode = HTTPD_SSL_TRANSPORT_SECURE;
+    config.servercert = reinterpret_cast<const uint8_t *>(server_cert.data());
+    config.servercert_len = server_cert.size();
+    config.prvtkey_pem = reinterpret_cast<const uint8_t *>(server_key.data());
+    config.prvtkey_len = server_key.size();
+    config.httpd.stack_size = common::stackSize;
+    config.httpd.max_uri_handlers = common::maxUriHandlers;
+    config.httpd.uri_match_fn = httpd_uri_match_wildcard; // for DELETE /api/users/*
 
     // Start the httpd server
-    ESP_LOGI("HttpServer::start_server", "Starting server on port: '%d'", config.server_port);
-    if (httpd_start(&server, &config) != ESP_OK)
+    ESP_LOGI("HttpServer::start_server", "Starting HTTPS server on port: '%d'", config.port_secure);
+    if (httpd_ssl_start(&server, &config) != ESP_OK)
     {
       ESP_LOGE("HttpServer::start_server", "Error starting server!");
       return nullptr;
@@ -58,7 +76,7 @@ public:
     if (!server_)
       return true;
 
-    auto err = httpd_stop(server_);
+    auto err = httpd_ssl_stop(server_);
     if (err != ESP_OK)
     {
       ESP_LOGE("HttpServer::stop_server", "Error stopping server: %s", esp_err_to_name(err));
@@ -197,6 +215,14 @@ private:
     static HttpServer instance;
     return instance;
   }
+
+  // pub and priv keys for https server
+  static inline const std::string_view server_cert{
+      reinterpret_cast<const char *>(servercert_pem_start),
+      static_cast<size_t>(servercert_pem_end - servercert_pem_start)};
+  static inline const std::string_view server_key{
+      reinterpret_cast<const char *>(prvtkey_pem_start),
+      static_cast<size_t>(prvtkey_pem_end - prvtkey_pem_start)};
 
   httpd_handle_t start_main_server();
   httpd_handle_t start_first_config_server();

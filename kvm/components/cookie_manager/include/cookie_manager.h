@@ -13,7 +13,7 @@ public:
   {
     auto tok = SessionManager::get().createSession(username, role);
     cookie_ = std::string(common::sidCookieName) + "=" + tok +
-              "; Path=" + std::string(common::sidCookiePath) + "; HttpOnly; SameSite=Strict";
+              "; Path=" + std::string(common::sidCookiePath) + "; HttpOnly; Secure; SameSite=Strict";
     if (httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str()) != ESP_OK)
       return ESP_FAIL;
 
@@ -22,7 +22,7 @@ public:
                    std::string(
                        role == SessionManager::Role::ADMIN ? common::roleCookieAdmin
                                                            : common::roleCookieUser) +
-                   "; Path=" + std::string(common::sidCookiePath) + "; SameSite=Strict";
+                   "; Path=" + std::string(common::sidCookiePath) + "; Secure; SameSite=Strict";
     return httpd_resp_set_hdr(req, "Set-Cookie", role_cookie_.c_str());
   }
 
@@ -30,7 +30,7 @@ public:
   {
     // expire both cookies
     const std::string tail = std::string("=; Path=") + std::string(common::sidCookiePath) +
-                             "; Max-Age=0; SameSite=Strict";
+                             "; Max-Age=0; Secure; SameSite=Strict";
     cookie_ = std::string(common::sidCookieName) + tail + "; HttpOnly";
     role_cookie_ = std::string(common::roleCookieName) + tail;
     httpd_resp_set_hdr(req, "Set-Cookie", cookie_.c_str());
