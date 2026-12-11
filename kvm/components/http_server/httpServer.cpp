@@ -73,6 +73,7 @@ httpd_handle_t HttpServer::start_main_server()
   REGISTER_URI_HANDLER(delete_account_);
   REGISTER_URI_HANDLER(connect_page_);
   REGISTER_URI_HANDLER(connect_status_);
+  REGISTER_URI_HANDLER(get_hostnames_);
 
   return server_;
 }
@@ -543,4 +544,42 @@ esp_err_t HttpServer::delete_account_handler(httpd_req_t *req)
     return httpServ->redirect_err(req, common::uriAdmin.data(), common::errStoreFailed.data());
 
   return httpServ->redirect(req, common::uriAdmin.data());
+}
+
+esp_err_t HttpServer::get_hostnames_handler(httpd_req_t *req)
+{
+  const auto httpServ = static_cast<HttpServer *>(req->user_ctx);
+
+  // check if USER or ADMIn
+  const auto token = httpServ->cookie_manager_.getToken(req);
+  if (!ViewController::get().roleGuard(
+          token, SessionManager::Role::ADMIN | SessionManager::Role::USER, [req, httpServ]()
+          { httpServ->redirect_err(req, common::uriLogin.data(), common::errUnallowed.data()); }))
+    return ESP_OK;
+
+  if (!httpServ->mdns_)
+    return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mDNS is not available");
+
+  // validate the hostnames and return them as JSON
+  std::vector<std::string> hostnames;
+  for (const auto &[name, ip] : httpServ->mdns_->getCards())
+    if (Validator::deviceName(name) == Validator::Result::OK)
+      hostnames.push_back(name);
+
+  // name of this card
+  auto own_name = httpServ->mdns_->getOwnName();
+  if (own_name.empty())
+    own_name = "Unknown";
+
+  std::string json = std::string("{\"kvm-name\":\"") + own_name + "\",\"hostnames\":[";
+  for (size_t i = 0; i < hostnames.size(); i++)
+  {
+    json += "\"" + hostnames[i] + "\"";
+    if (i < hostnames.size() - 1)
+      json += ",";
+  }
+  json += "]}";
+
+  httpd_resp_set_type(req, "application/json");
+  return httpd_resp_send(req, json.c_str(), json.size());
 }

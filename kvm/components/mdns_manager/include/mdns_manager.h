@@ -46,7 +46,15 @@ public:
   esp_err_t setName(const std::string &name)
   {
     ESP_RETURN_ON_ERROR(mdns_hostname_set(name.c_str()), "MdnsManager", "hostname failed");
-    return mdns_instance_name_set(name.c_str());
+    ESP_RETURN_ON_ERROR(
+        mdns_instance_name_set(name.c_str()), "MdnsManager", "instance name failed");
+    own_name_ = name;
+    return ESP_OK;
+  }
+
+  std::string getOwnName()
+  {
+    return own_name_;
   }
 
   std::map<std::string, common::Ip> getCards()
@@ -69,6 +77,7 @@ public:
 private:
   std::mutex cards_mutex_;
   std::map<std::string, common::Ip> cards_;
+  std::string own_name_;
   static inline MdnsManager *instance_ = nullptr;
 
   // called when a new card is found, or existing card is updated

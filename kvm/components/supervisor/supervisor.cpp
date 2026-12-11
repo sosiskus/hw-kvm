@@ -64,8 +64,14 @@ void Supervisor::initSystems()
   http_server_.set_change_name_callback(
       [this](const std::string &name) -> bool
       {
-        return data_model_.saveEntity(
-            DataModel::DEVICE_NAME, DataModel::EntityData{DataModel::DeviceName{name}});
+        if (name.empty())
+          return false;
+
+        if(!data_model_.saveEntity(
+            DataModel::DEVICE_NAME, DataModel::EntityData{DataModel::DeviceName{name}}))
+          return false;
+
+        return mdns_.setName(name) == ESP_OK;
       });
 
       
@@ -85,6 +91,7 @@ void Supervisor::initSystems()
   {
     ESP_LOGE("Supervisor", "Failed to start mDNS watch");
   }
+  http_server_.setMdnsManager(&mdns_);
 }
 
 // bool Supervisor::is_first_config()

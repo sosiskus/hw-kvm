@@ -107,6 +107,7 @@ inline constexpr std::string_view uriLogout = "/logout";
 // web api uri
 inline constexpr std::string_view uriGetUsers = "/api/users";
 inline constexpr std::string_view uriDeleteUser = "/api/users/*";
+inline constexpr std::string_view uriGetHostnames = "/api/hostnames";
 
 // web errors
 inline constexpr std::string_view errInvalidCreds = "invalid";

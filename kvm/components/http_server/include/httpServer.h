@@ -27,6 +27,7 @@ extern const uint8_t prvtkey_pem_end[] asm("_binary_prvtkey_pem_end");
 #include "common.h"
 #include "consts.h"
 #include "cookie_manager.h"
+#include "mdns_manager.h"
 #include "sessions.h"
 #include "validation.h"
 #include "view_controller.h"
@@ -34,7 +35,9 @@ extern const uint8_t prvtkey_pem_end[] asm("_binary_prvtkey_pem_end");
 class HttpServer
 {
 public:
-  HttpServer() = default;
+  HttpServer(){
+    instance_ = this;
+  }
   ~HttpServer() = default;
 
   // starts the web server
@@ -203,19 +206,19 @@ public:
     connect_result_ = status;
   }
 
+  void setMdnsManager(MdnsManager *mdns)
+  {
+    mdns_ = mdns;
+  }
+
 private:
   static const std::string_view main_page;
   static const std::string_view admin_main_page;
   static const std::string_view first_config_page;
   static const std::string_view login_page;
   static const std::string_view connect_page;
-
-  static HttpServer &getInstance()
-  {
-    static HttpServer instance;
-    return instance;
-  }
-
+  HttpServer* instance_ = nullptr;
+  
   // pub and priv keys for https server
   static inline const std::string_view server_cert{
       reinterpret_cast<const char *>(servercert_pem_start),
@@ -253,6 +256,7 @@ private:
   std::function<void(common::WiFiCreds, std::string, std::string)> post_config_callback_;
   std::function<void(common::WiFiCreds)> post_change_wifi_callback_;
   std::function<bool(const std::string &)> post_change_name_callback_;
+  MdnsManager *mdns_ = nullptr;
 
   // HTTP GET handlers
   static esp_err_t main_page_get_handler(httpd_req_t *req);
@@ -263,6 +267,7 @@ private:
   static esp_err_t connect_page_handler(httpd_req_t *req);
   static esp_err_t connect_status_handler(httpd_req_t *req);
   static esp_err_t get_users_handler(httpd_req_t *req);
+  static esp_err_t get_hostnames_handler(httpd_req_t *req);
 
   // HTTP POST handlers
   static esp_err_t first_config_post_handler(httpd_req_t *req);
@@ -368,6 +373,13 @@ private:
       .uri = common::uriGetUsers.data(),
       .method = HTTP_GET,
       .handler = get_users_handler,
+      .user_ctx = this,
+  };
+
+  httpd_uri_t get_hostnames_ = {
+      .uri = common::uriGetHostnames.data(),
+      .method = HTTP_GET,
+      .handler = get_hostnames_handler,
       .user_ctx = this,
   };
 
