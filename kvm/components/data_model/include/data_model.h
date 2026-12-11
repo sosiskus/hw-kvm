@@ -14,6 +14,7 @@
 #include <ranges>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -25,18 +26,22 @@ public:
   {
     entity_data_.try_emplace(
         DEVICE_NAME, EntityData{DeviceName{common::defaultDeviceName}},
-        [this]() { return loadDeviceName(); }, [this](const EntityData &data)
+        [this]() { return loadDeviceName(); },
+        [this](const EntityData &data)
         { return DataModel::saveDeviceName(std::get<DeviceName>(data)); });
     entity_data_.try_emplace(
-        WIFI_CREDENTIALS, EntityData{WiFiCredentials{}}, [this]() { return loadWiFiCredentials(); },
+        WIFI_CREDENTIALS, EntityData{WiFiCredentials{}},
+        [this]() { return loadWiFiCredentials(); },
         [this](const EntityData &data)
         { return DataModel::saveWiFiCredentials(std::get<WiFiCredentials>(data)); });
     entity_data_.try_emplace(
-        ACCOUNT_DATA, EntityData{AccountData{}}, [this]() { return loadAccountData(); },
+        ACCOUNT_DATA, EntityData{AccountData{}},
+        [this]() { return loadAccountData(); },
         [this](const EntityData &data)
         { return DataModel::saveAccountData(std::get<AccountData>(data)); });
     entity_data_.try_emplace(
-        FIRST_CONFIG, EntityData{FirstConfig{true}}, [this]() { return loadFirstConfig(); },
+        FIRST_CONFIG, EntityData{FirstConfig{true}},
+        [this]() { return loadFirstConfig(); },
         [this](const EntityData &data)
         { return DataModel::saveFirstConfig(std::get<FirstConfig>(data)); });
   }
@@ -123,7 +128,8 @@ public:
       return {};
 
     std::lock_guard lock(it->second.mutex);
-    return loadUnlocked(it->second);
+    loadUnlocked(it->second);
+    return it->second.data;
   }
 
   // true on success
@@ -138,6 +144,7 @@ public:
   }
 
   // load, run op on the data, save. Returns true if the data was saved
+  // if NVS read failed, op is not run
   bool operate(EntityType type, std::function<void(EntityData &)> op)
   {
     auto it = entity_data_.find(type);
@@ -145,7 +152,9 @@ public:
       return false;
 
     std::lock_guard lock(it->second.mutex);
-    loadUnlocked(it->second);
+    if (loadUnlocked(it->second) != ESP_OK)
+      return false;
+
     op(it->second.data);
     return saveUnlocked(it->second, it->second.data);
   }
@@ -165,11 +174,18 @@ private:
 
   struct EntityEntry;
 
-  // entry.mutex MUST be held
-  EntityData loadUnlocked(EntityEntry &entry)
+  // entry.mutex MUST be held. The RAM copy is not changed on error
+  esp_err_t loadUnlocked(EntityEntry &entry)
   {
-    entry.data = entry.loader();
-    return entry.data;
+    auto [loaded, err] = entry.loader();
+    if (err != ESP_OK)
+    {
+      ESP_LOGE("DataModel", "Failed to read NVS: %s", esp_err_to_name(err));
+      return err;
+    }
+
+    entry.data = std::move(loaded);
+    return ESP_OK;
   }
 
   // entry.mutex MUST be held. Updates the RAM copy only if NVS was written
@@ -192,13 +208,15 @@ private:
   // loaders
 
   // device name: NVS string
-  DeviceName loadDeviceName()
+  std::pair<DeviceName, esp_err_t> loadDeviceName()
   {
     auto [name, err] = kvs_.loadString(common::nvsDeviceName.data());
-    if (err != ESP_OK || name.empty())
-      return common::defaultDeviceName.data();
+    if (err != ESP_OK)
+      return {{}, err};
+    if (name.empty())
+      return {{}, ESP_ERR_INVALID_STATE};
 
-    return name;
+    return {std::move(name), ESP_OK};
   }
 
   bool saveDeviceName(const DeviceName &name)
@@ -212,16 +230,18 @@ private:
   }
 
   // accounts: blob, array of UserData
-  AccountData loadAccountData()
+  std::pair<AccountData, esp_err_t> loadAccountData()
   {
     auto [data, err] = kvs_.loadBytes(common::nvsAuthAccount.data());
-    if (err != ESP_OK || data.size() % sizeof(UserData) != 0)
-      return {};
+    if (err != ESP_OK)
+      return {{}, err};
+    if (data.size() % sizeof(UserData) != 0)
+      return {{}, ESP_ERR_INVALID_SIZE};
 
     AccountData users(data.size() / sizeof(UserData));
     if (!users.empty())
       std::memcpy(users.data(), data.data(), data.size());
-    return users;
+    return {std::move(users), ESP_OK};
   }
 
   bool saveAccountData(const AccountData &users)
@@ -239,13 +259,15 @@ private:
   }
 
   // WiFi credentials: array of strings {ssid, pass}
-  WiFiCredentials loadWiFiCredentials()
+  std::pair<WiFiCredentials, esp_err_t> loadWiFiCredentials()
   {
     auto [strings, err] = kvs_.loadStringsArray(common::nvsWiFiCreds.data());
-    if (err != ESP_OK || strings.size() != 2)
-      return {};
+    if (err != ESP_OK)
+      return {{}, err};
+    if (strings.size() != 2)
+      return {{}, ESP_ERR_INVALID_SIZE};
 
-    return WiFiCredentials{strings[0], strings[1]};
+    return {WiFiCredentials{strings[0], strings[1]}, ESP_OK};
   }
 
   bool saveWiFiCredentials(const WiFiCredentials &creds)
@@ -261,13 +283,13 @@ private:
   }
 
   // first config flag: NVS int64
-  FirstConfig loadFirstConfig()
+  std::pair<FirstConfig, esp_err_t> loadFirstConfig()
   {
     auto [flag, err] = kvs_.loadInt(common::nvsFirstConfigFlag.data(), 1);
     if (err != ESP_OK)
-      return true;
+      return {{}, err};
 
-    return flag != 0;
+    return {flag != 0, ESP_OK};
   }
 
   bool saveFirstConfig(const FirstConfig &flag)
@@ -291,11 +313,11 @@ private:
   {
     std::mutex mutex;
     EntityData data;
-    std::function<EntityData()> loader;
+    std::function<std::pair<EntityData, esp_err_t>()> loader;
     std::function<bool(const EntityData &)> saver;
 
     EntityEntry(
-        EntityData initialData, std::function<EntityData()> load,
+        EntityData initialData, std::function<std::pair<EntityData, esp_err_t>()> load,
         std::function<bool(const EntityData &)> save)
         : data(std::move(initialData)), loader(std::move(load)), saver(std::move(save))
     {
