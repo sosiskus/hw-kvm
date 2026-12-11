@@ -6,6 +6,9 @@
 #include <span>
 #include <string>
 
+#include "esp_netif_ip_addr.h"
+#include "lwip/ip_addr.h"
+
 namespace common
 {
 class Frame
@@ -68,6 +71,18 @@ struct WiFiCreds
   bool operator==(const WiFiCreds &other) const
   {
     return ssid == other.ssid && pass == other.pass;
+  }
+};
+
+struct Ip
+{
+  esp_ip_addr_t ip;
+
+  std::string ipToString() const
+  {
+    char buf[IPADDR_STRLEN_MAX];
+    ipaddr_ntoa_r(reinterpret_cast<const ip_addr_t *>(&ip), buf, sizeof(buf));
+    return std::string(buf);
   }
 };
 

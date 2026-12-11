@@ -18,6 +18,7 @@
 #include "tinyFsm.h"
 #include "wifi.h"
 #include "data_model.h"
+#include "mdns_manager.h"
 
 #include "esp_err.h"
 #include "esp_log.h"
@@ -94,6 +95,7 @@ private:
   HttpServer http_server_;
   HdmiCapture hdmi_;
   JpegEncoder encoder_;
+  MdnsManager mdns_;
 
   std::vector<uint8_t> websock_buff_;
   bool pipeline_started_ = false;

@@ -77,6 +77,14 @@ void Supervisor::initSystems()
 
   // reserver websocket data buff
   websock_buff_.reserve(2 + common::tilesTotal * 2 + common::captureWidth * common::captureHeight);
+
+  // start mdns
+  ESP_ERROR_CHECK(
+      mdns_.start(std::get<DataModel::DeviceName>(data_model_.loadEntity(DataModel::DEVICE_NAME))));
+  if (!mdns_.startWatch())
+  {
+    ESP_LOGE("Supervisor", "Failed to start mDNS watch");
+  }
 }
 
 // bool Supervisor::is_first_config()

@@ -14,7 +14,7 @@
 #include <vector>
 
 // public and private keys for HTTPS server
-//  gen with: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500
+// gen with: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500
 //  -subj "/CN=KVM" -addext "basicConstraints=critical,CA:FALSE" -addext
 //  "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=serverAuth" -keyout prvtkey.pem
 //  -out servercert.pem
