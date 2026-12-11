@@ -44,7 +44,7 @@
                 if (status === SUCCESS) {
                     title.textContent = "Connected!";
                     show_message("Connected successfully. The controller is restarting. " +
-                        "Connect to the same Wi-Fi network as the KVM and go to http://kvm.local", "#2e9e44");
+                        "Connect to the same Wi-Fi network as the KVM and go to https://kvm.local", "#2e9e44");
                     return;
                 }
                 if (status !== "pending") {
@@ -57,7 +57,7 @@
                 if (failed_count >= 5) {
                     title.textContent = "Connection lost";
                     show_message("The controller is restarting. " +
-                        "Connect to the same Wi-Fi network as the KVM and go to http://kvm.local", "#2e9e44");
+                        "Connect to the same Wi-Fi network as the KVM and go to https://kvm.local", "#2e9e44");
                     return;
                 }
             }

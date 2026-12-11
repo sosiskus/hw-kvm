@@ -30,6 +30,7 @@ const URI_CONNECT_STATUS = "/connect-status";
 const URI_ADMIN = "/admin";
 const URI_LOGOUT = "/logout";
 const URI_CHANGE_NAME = "/change-name";
+const URI_GET_HOSTNAMES = "/api/hostnames";
 
 // web errors
 const ERR_INVALID_CREDS = "invalid";

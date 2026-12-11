@@ -77,13 +77,9 @@
                         </li>
                     </ul>
                 </li>
-                <li> <button id="change-kvm-button">Change KVM</button>
-                    <ul>
+                <li> <button id="change-kvm-button" onclick="loadHostnames()">Change KVM</button>
+                    <ul id="kvm-list">
                         <!-- POPULATED VIA JS -->
-                        <li> <button>KVM1</button>
-                        </li>
-                        <li> <button>KVM2</button>
-                        </li>
                     </ul>
                 </li>
                 <li class="admin-only"> <button id="settings-button">Settings</button>
@@ -141,6 +137,43 @@
         // remove non admin buttons in case of regular user
         if (!document.cookie.split("; ").includes(`${ROLE_COOKIE_NAME}=${ROLE_COOKIE_ADMIN}`))
             document.querySelectorAll(".admin-only").forEach(e => e.remove());
+
+        // GET /api/hostnames
+        // load hostnames of other kvms and populate the Change KVM menu
+        function loadHostnames() {
+            fetch(URI_GET_HOSTNAMES)
+                .then(r => r.json())
+                .then(data => {
+                    const own = data["kvm-name"];
+                    if (own)
+                        document.getElementById("kvm-name").textContent = own;
+
+                    // own card is not in the list
+                    const names = data.hostnames.filter(name => name !== own);
+                    const items = names.map(name => {
+                        const button = document.createElement("button");
+                        button.textContent = name;
+                        button.onclick = () => window.location.href = `https://${name}.local`;
+                        const item = document.createElement("li");
+                        item.appendChild(button);
+                        return item;
+                    });
+
+                    if (items.length === 0) {
+                        const button = document.createElement("button");
+                        button.textContent = "No other KVMs found";
+                        button.disabled = true;
+                        const item = document.createElement("li");
+                        item.appendChild(button);
+                        items.push(item);
+                    }
+                    document.getElementById("kvm-list").replaceChildren(...items);
+                })
+                .catch(err => console.warn("error", err));
+        }
+
+        // on page load, load all hostnames
+        loadHostnames();
 
         const canvas = document.getElementById("screen");
         const ctx = canvas.getContext("2d");
@@ -237,7 +270,7 @@
         }
 
         function connect() {
-            ws = new WebSocket(`ws://${location.host}/ws`);
+            ws = new WebSocket(`wss://${location.host}/ws`);
             ws.binaryType = "arraybuffer";
 
             ws.onopen = () => { status.textContent = "Connected"; };
