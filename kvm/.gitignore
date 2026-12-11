@@ -2,3 +2,4 @@ build
 .vscode
 .cmake-tools-unused
 *.pem
+managed_components
